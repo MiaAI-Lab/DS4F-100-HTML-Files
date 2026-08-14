@@ -142,7 +142,7 @@
     let down = null;
     el.addEventListener('pointerdown', e => {
       e.preventDefault();
-      down = { x: e.clientX, y: e.clientY, ox: parseFloat(el.style.left), oy: parseFloat(el.style.top) };
+      down = { el: el, x: e.clientX, y: e.clientY, ox: parseFloat(el.style.left || 0), oy: parseFloat(el.style.top || 0) };
       el.classList.add('grabbed');
     });
     window.addEventListener('pointermove', e => {

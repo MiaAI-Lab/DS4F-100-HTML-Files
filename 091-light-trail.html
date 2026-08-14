@@ -164,11 +164,11 @@
     const r = parseInt(sizeEl.value) + 16;
     ctx.beginPath(); ctx.arc(mouseX, mouseY, r, 0, Math.PI*2); ctx.stroke();
     ctx.beginPath();
-    const tick = r + 5;
-    ctx.moveTo(mouseX - tick, mouseY); ctx.lineTo(mouseX - r - 4, mouseY);
-    ctx.moveTo(mouseX + tick, mouseY); ctx.lineTo(mouseX + r + 4, mouseY);
-    ctx.moveTo(mouseX, mouseY - tick); ctx.lineTo(mouseX, mouseY - r - 4);
-    ctx.moveTo(mouseX, mouseY + tick); ctx.lineTo(mouseX, mouseY + r + 4);
+    const tl = r + 5;
+    ctx.moveTo(mouseX - tl, mouseY); ctx.lineTo(mouseX - r - 4, mouseY);
+    ctx.moveTo(mouseX + tl, mouseY); ctx.lineTo(mouseX + r + 4, mouseY);
+    ctx.moveTo(mouseX, mouseY - tl); ctx.lineTo(mouseX, mouseY - r - 4);
+    ctx.moveTo(mouseX, mouseY + tl); ctx.lineTo(mouseX, mouseY + r + 4);
     ctx.stroke();
     ctx.restore();
 

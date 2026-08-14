@@ -83,6 +83,7 @@
     }
     window.addEventListener('resize',fit);
     window.addEventListener('orientationchange',function(){setTimeout(fit,60)});
+    fit();
 
     /* ---- pseudo value noise with 2 octaves ---- */
     function hash2(x,y){var s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s);}

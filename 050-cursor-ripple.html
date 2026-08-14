@@ -65,7 +65,7 @@
   var W=0,H=0,DPR=1;
   var gw=0,gh=0;                 // simulation grid
   var prev,cur;                  // height buffers
-  var tex=document.createElement("canvas");var tctx=tex.getContext("2d");
+  var tex=document.createElement("canvas");var tctx=tex.getContext("2d",{willReadFrequently:true});
   var ctxv=document.createElement("canvas");var vctx=ctxv.getContext("2d",{willReadFrequently:true});
   var leaves=[];
   var calm=false;

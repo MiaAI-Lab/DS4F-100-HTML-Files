@@ -83,6 +83,7 @@ window.addEventListener("pointerup",e=>{if(!pressed)return;pressed=false;const d
   else burst(pressX,pressY,1);
 });
 window.addEventListener("resize",()=>{clearCanvas();});
+resize();
 ambient();requestAnimationFrame(frame);
 </script>
 </body>

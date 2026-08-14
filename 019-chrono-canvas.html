@@ -140,7 +140,7 @@ var preview=false,previewHour=-1,previewTimer=null;
 var analogVisible=true;
 var toggleBtn=document.getElementById('toggle');
 
-drawFrame();
+frame();
 var lastDraw=0;
 function frame(){
   var now=Date.now();
@@ -224,7 +224,7 @@ function renderScene(now){
   }
   c.lineTo(w,hgt);c.closePath();c.fill();
   /* ---- bird at dawn/dusk ---- */
-  var dawn=dusk=null;
+  var dawn=null,dusk=null;
   if(h===5&&min<10){dawn=true;}
   if(h===6&&min<10){dawn=true;}
   if(h===18||h===19){dusk=true;}
