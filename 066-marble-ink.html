@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marble Ink Atelier — 066</title>
+<style>
+  :root{
+    --cream:#f0e8d5;
+    --ink:#241d12;
+    --muted:#8a7f68;
+    --line:rgba(36,29,18,.18);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--cream);
+    color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    overflow:hidden;
+  }
+  .smallcaps{font-size:10px;letter-spacing:.24em;text-transform:uppercase;font-weight:600;color:var(--muted)}
+  .rosette{
+    position:absolute;top:22px;left:22px;width:56px;height:56px;border-radius:50%;
+    border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 50%, rgba(255,255,255,.4), transparent 70%);
+  }
+  .rosette::before,.rosette::after{content:"";position:absolute;inset:8px;border-radius:50%;border:1px solid rgba(36,29,18,.28)}
+  .rosette::after{inset:16px;border:1px dashed rgba(255,255,255,.55)}
+  .rosette span{font-family:Georgia,"Times New Roman",serif;font-size:30px;color:var(--ink);line-height:1}
+  .title{position:absolute;top:38px;left:96px;line-height:1.3}
+  .title h1{font-size:clamp(16px,2.2vw,24px);font-weight:600;letter-spacing:.12em}
+  .title p{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+  #bath{
+    position:absolute;left:16px;top:16px;
+    width:calc(100% - 190px);height:calc(100% - 32px);
+    border:1px solid var(--line);border-radius:3px;
+    box-shadow:0 30px 60px -30px rgba(36,29,18,.35), inset 0 0 90px rgba(255,255,255,.22);
+    background:var(--cream);
+  }
+  #rail{
+    position:absolute;top:0;right:0;bottom:0;width:150px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:14px 8px;
+    border-left:1px solid var(--line);
+    background:linear-gradient(180deg, rgba(240,232,213,1), rgba(240,232,213,.4));
+  }
+  .chips{display:flex;flex-direction:column;gap:10px}
+  .chip{
+    width:24px;height:24px;border-radius:50%;border:1px solid rgba(36,29,18,.25);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.35), 0 2px 4px rgba(36,29,18,.2);
+    cursor:pointer;transition:transform .18s ease, box-shadow .18s ease;
+  }
+  .chip:hover{transform:scale(1.12)}
+  .chip.active{transform:scale(1.18);box-shadow:0 0 0 2px var(--cream), 0 0 0 4px var(--ink)}
+  .tool{width:70px;padding:8px 0;text-align:center;cursor:pointer;border:1px solid transparent;transition:background .2s ease}
+  .tool.active{border-color:var(--line);background:rgba(36,29,18,.04)}
+  .tool .icon{font-size:18px;line-height:1.2}
+  .tool .lab{font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+  .tool.active .lab{color:var(--ink)}
+  button.reset{
+    font:inherit;font-size:9px;letter-spacing:.22em;text-transform:uppercase;
+    background:none;border:1px solid var(--line);color:var(--muted);
+    padding:10px 14px;cursor:pointer;transition:all .2s ease;border-radius:2px;
+  }
+  button.reset:hover{color:var(--cream);background:var(--ink);border-color:var(--ink)}
+  #hint{
+    position:absolute;left:20px;bottom:18px;right:160px;font-size:10px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;
+  }
+  #hint b{color:var(--ink);font-weight:600}
+  #cursorDot{
+    position:absolute;width:26px;height:26px;border-radius:50%;pointer-events:none;
+    transform:translate(-50%,-50%);border:1px solid rgba(36,29,18,.5);display:none;
+    align-items:center;justify-content:center;
+  }
+  #cursorDot::after{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+  @media (max-width:760px){
+    #bath{left:12px;top:64px;width:calc(100% - 24px);height:calc(100% - 160px)}
+    #rail{top:auto;left:0;right:0;bottom:0;width:auto;height:84px;flex-direction:row;justify-content:space-around;padding:6px 12px;border-left:0;border-top:1px solid var(--line);gap:8px}
+    .chips{flex-direction:row}
+    .title{top:14px;right:14px;left:auto;text-align:right}
+    .rosette{top:12px;left:12px;width:44px;height:44px}
+    .rosette span{font-size:22px}
+    #hint{left:14px;bottom:100px;right:14px;font-size:9px}
+  }
+</style>
+</head>
+<body>
+
+<div class="rosette"><span>✦</span></div>
+<div class="title"><h1>MARBLING</h1><p>ebru · tray 66 · silk paper</p></div>
+
+<canvas id="bath"></canvas>
+
+<aside id="rail">
+  <div class="smallcaps">Dyes</div>
+  <div class="chips" id="chips">
+    <button class="chip" data-color="#a43d3d" data-rgb="164,61,61" aria-label="oxide red" title="oxide red"></button>
+    <button class="chip" data-color="#2a4b8f" data-rgb="42,75,143" aria-label="ultramarine" title="ultramarine"></button>
+    <button class="chip" data-color="#d99b2e" data-rgb="217,155,46" aria-label="saffron" title="saffron"></button>
+    <button class="chip" data-color="#1b1712" data-rgb="27,23,18" aria-label="ink black" title="ink black"></button>
+    <button class="chip" data-color="#4a6b3a" data-rgb="74,107,58" aria-label="moss green" title="moss green"></button>
+  </div>
+  <div>
+    <div class="tool active" id="toolDrop">
+      <div class="icon">✣</div><div class="lab">Drop</div>
+    </div>
+    <div class="tool" id="toolComb">
+      <div class="icon">≋</div><div class="lab">Comb</div>
+    </div>
+  </div>
+  <button class="reset" id="reset" type="button">Restart<br>tray</button>
+</aside>
+
+<p id="hint"><span><b>Click</b> to drop dye</span><span><b>Drag</b> with comb tool</span><span><b>Space</b> stirs the bath</span></p>
+<div id="cursorDot"></div>
+
+<script>
+(function(){
+  "use strict";
+  /* ================= state ================= */
+  var canvas=document.getElementById('bath'), ctx;
+  var BATH_W=960, BATH_H=640;
+  var medium=document.createElement('canvas'); medium.width=BATH_W; medium.height=BATH_H;
+  var mctx=medium.getContext('2d');
+  var snapc=document.createElement('canvas');   /* comb read buffer */
+  var particles=[], MAXP=5200;
+  var activeColor='#1b1712', activeRGB='27,23,18';
+  var tool='drop';
+  var W=0,H=0,DPR=1;
+  var time=0, last=0;
+  var comb=null;
+  var combStart=null, dragging=false;
+  var gust=0;                        /* space = turbulence stir */
+  var pointer={on:false,x:0,y:0};
+  var dot=document.getElementById('cursorDot');
+  var chips=[].slice.call(document.querySelectorAll('.chip'));
+  var toolDrop=document.getElementById('toolDrop');
+  var toolComb=document.getElementById('toolComb');
+  var resetBtn=document.getElementById('reset');
+
+  /* ================= noise ================= */
+  function hsh(x,y){ var s=Math.sin(x*127.1+y*311.7)*43758.5453; return s-Math.floor(s); }
+  function smooth(t){ return t*t*(3-2*t); }
+  function vnoise(x,y){
+    var xi=Math.floor(x), yi=Math.floor(y), xf=x-xi, yf=y-yi;
+    var u=smooth(xf), v=smooth(yf);
+    var a=hsh(xi,yi), b=hsh(xi+1,yi), c=hsh(xi,yi+1), d=hsh(xi+1,yi+1);
+    return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
+  }
+  function oct(x,y){ return vnoise(x,y)*0.55 + vnoise(x*2.3+17,y*2.3-9)*0.45; }
+  function curlAt(x,y){
+    var e=2.6;
+    var dx=(oct(x+e,y)-oct(x-e,y))/(2*e);
+    var dy=(oct(x,y+e)-oct(x,y-e))/(2*e);
+    return {x:dy, y:-dx};
+  }
+  /* ================= medium ================= */
+  function prime(){
+    mctx.fillStyle='#f0e8d5';
+    mctx.fillRect(0,0,BATH_W,BATH_H);
+    for(var i=0;i<420;i++){
+      var gx=Math.random()*BATH_W, gy=Math.random()*BATH_H, gr=1+Math.random()*2;
+      mctx.fillStyle='rgba(36,29,18,0.05)';
+      mctx.beginPath(); mctx.arc(gx,gy,gr,0,Math.PI*2); mctx.fill();
+    }
+  }
+  /* ================= sizing ================= */
+  function fit(){
+    var r=canvas.getBoundingClientRect();
+    W=Math.max(1,r.width); H=Math.max(1,r.height);
+    DPR=window.devicePixelRatio||1;
+    canvas.width=Math.round(W*DPR);
+    canvas.height=Math.round(H*DPR);
+    ctx=canvas.getContext('2d');
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    drawBath();
+  }
+  window.addEventListener('resize',fit);
+
+  function drawBath(){
+    if(!ctx) return;
+    ctx.clearRect(0,0,W,H);
+    var scale=Math.min(W/BATH_W, H/BATH_H);
+    var bw=BATH_W*scale, bh=BATH_H*scale;
+    var ox=(W-bw)/2, oy=(H-bh)/2;
+    ctx.imageSmoothingEnabled=true;
+    ctx.drawImage(medium, ox,oy,bw,bh);
+    /* bath sheen + vignette */
+    var vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.25,W/2,H/2,Math.max(W,H)*0.75);
+    vg.addColorStop(0,'rgba(36,29,18,0)');
+    vg.addColorStop(1,'rgba(36,29,18,0.22)');
+    ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
+    /* comb guideline while dragging */
+    if(combStart && dragging && tool==='comb'){
+      ctx.strokeStyle='rgba(36,29,18,0.35)';
+      ctx.lineWidth=1; ctx.setLineDash([4,6]);
+      ctx.beginPath(); ctx.moveTo(combStart.x,combStart.y); ctx.lineTo(pointer.x,pointer.y); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  /* ================= drops ================= */
+  function dropAtBath(bx,by,color,count){
+    for(var i=0;i<count;i++){
+      var a=Math.random()*Math.PI*2, r=Math.random()*9;
+      particles.push({x:bx+Math.cos(a)*r, y:by+Math.sin(a)*r, ink:1, age:0,
+        mx:(Math.random()-0.5)*20, my:(Math.random()-0.5)*20, rgb:color});
+    }
+    if(particles.length>MAXP) particles.splice(0,particles.length-MAXP);
+  }
+  function dropScreen(x,y){ dropAtBath((x/W)*BATH_W,(y/H)*BATH_H,activeRGB,380); }
+  function stepParticles(dt){
+    var n=particles.length;
+    for(var i=0;i<n;i++){
+      var p=particles[i];
+      p.age+=dt;
+      if(p.age>7 || p.ink<0.035){ particles.splice(i,1); i--; n--; continue; }
+      var c=curlAt(p.x*0.02+time*0.02, p.y*0.02-time*0.015);
+      var amp=135+gust*900;
+      p.mx+=c.x*amp*dt;
+      p.my+=c.y*amp*dt;
+      p.mx*=Math.pow(0.5,dt);
+      p.my*=Math.pow(0.5,dt);
+      p.x+=p.mx*dt; p.y+=p.my*dt;
+      p.ink-=dt*0.15;
+      var r=2.2+p.age*2.0;
+      var grd=mctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r);
+      grd.addColorStop(0,'rgba('+p.rgb+',0.17)');
+      grd.addColorStop(0.6,'rgba('+p.rgb+',0.07)');
+      grd.addColorStop(1,'rgba('+p.rgb+',0)');
+      mctx.globalAlpha=Math.min(1,p.ink*1.4);
+      mctx.fillStyle=grd;
+      mctx.beginPath(); mctx.arc(p.x,p.y,r,0,Math.PI*2); mctx.fill();
+    }
+    mctx.globalAlpha=1;
+  }
+
+  /* ================= combing =================
+     A comb rake = parallel needle lines spaced `d` apart, running along the
+     stroke direction. The shear map: points get displaced ALONG the stroke
+     by D(across) = amp · gaussian(nearest-needle distance) — peaking right
+     on each needle and sagging between them. We apply it strip by strip
+     (translations composed per strip = genuine differential stretch), with
+     snapshot read semantics, and animate it by growing `amp` over ~1.2s so
+     the rake visibly sweeps the bath. */
+  function buildComb(x1,y1,x2,y2){
+    var bx1=(x1/W)*BATH_W, by1=(y1/H)*BATH_H;
+    var bx2=(x2/W)*BATH_W, by2=(y2/H)*BATH_H;
+    var dx=bx2-bx1, dy=by2-by1;
+    var len=Math.sqrt(dx*dx+dy*dy);
+    if(len<14) return null;
+    var cos=dx/len, sin=dy/len;
+    return {
+      angle:Math.atan2(sin,cos),
+      cx:(bx1+bx2)/2, cy:(by1+by2)/2,
+      t:0, dur:1.15
+    };
+  }
+  function stepComb(dt){
+    if(!comb) return;
+    comb.t+=dt;
+    var prog=Math.min(1,comb.t/comb.dur);
+    var amp=96*prog;
+    var d=16, sigma=6, stepY=3;          /* needle spacing, falloff, strip */
+    /* snapshot the current medium, then write sheared strips into the medium
+       — read and write buffers are separate, so no self-copy edge cases */
+    snapc.width=medium.width; snapc.height=medium.height;
+    var sc=snapc.getContext('2d');
+    sc.clearRect(0,0,snapc.width,snapc.height);
+    sc.drawImage(medium,0,0);
+    mctx.save();
+    mctx.translate(comb.cx,comb.cy);
+    mctx.rotate(comb.angle);
+    for(var ly=-(BATH_H/2); ly<BATH_H/2; ly+=stepY){
+      var nd=((ly%d)+d)%d-d/2; if(nd<0) nd=-nd;   /* distance to nearest needle line */
+      var w=Math.exp(-(nd*nd)/(2*sigma*sigma));
+      var s=amp*w;
+      if(s<0.5) continue;
+      var ly0=ly+BATH_H/2;
+      /* main body: middle (W - s) columns shift right by s */
+      var Wd=Math.max(1,BATH_W-s);
+      mctx.drawImage(snapc, 0, ly0, Wd, stepY, s, ly0, Wd, stepY);
+      /* wrap: the left s columns are refilled from the far right (periodic) */
+      mctx.drawImage(snapc, BATH_W-s, ly0, s, stepY, 0, ly0, s, stepY);
+    }
+    mctx.restore();
+    drawBath();
+    if(prog>=1) comb=null;
+  }
+
+  /* ================= inputs ================= */
+  window.addEventListener('pointermove',function(e){
+    var r=canvas.getBoundingClientRect();
+    if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){
+      pointer.on=true; pointer.x=e.clientX-r.left; pointer.y=e.clientY-r.top;
+      dot.style.display='flex'; dot.style.left=pointer.x+'px'; dot.style.top=pointer.y+'px';
+      dot.style.color=activeColor;
+      if(dragging && tool==='comb'){ drawBath(); }
+    } else { pointer.on=false; dot.style.display='none'; }
+  });
+  window.addEventListener('pointerdown',function(e){
+    if(e.target!==canvas) return;
+    var r=canvas.getBoundingClientRect();
+    var x=e.clientX-r.left, y=e.clientY-r.top;
+    if(e.detail>1) return;
+    if(tool==='drop'){
+      dropScreen(x,y);
+      var d=0;
+      function drip(){ if(dragging){ dropScreen(pointer.x,pointer.y); } }
+      dragging=true; combStart={x:x,y:y};
+    } else {
+      dragging=true; combStart={x:x,y:y};
+    }
+  });
+  window.addEventListener('pointerup',function(e){
+    if(dragging && tool==='comb'){
+      var c=buildComb(combStart.x,combStart.y,pointer.x,pointer.y);
+      if(c) comb=c;
+    }
+    dragging=false; combStart=null;
+  });
+  /* drip while holding in drop mode */
+  var dripTimer=0;
+  function dripStep(dt){
+    if(dragging && tool==='drop'){
+      dripTimer-=dt;
+      if(dripTimer<=0){ dripTimer=0.45; if(pointer.on) dropScreen(pointer.x,pointer.y); }
+    }
+  }
+  /* chips */
+  chips.forEach(function(ch){
+    ch.addEventListener('click',function(){
+      chips.forEach(function(c){ c.classList.remove('active'); });
+      ch.classList.add('active');
+      activeColor=ch.getAttribute('data-color');
+      activeRGB=ch.getAttribute('data-rgb');
+    });
+  });
+  toolDrop.addEventListener('click',function(){ tool='drop'; toolDrop.classList.add('active'); toolComb.classList.remove('active'); });
+  toolComb.addEventListener('click',function(){ tool='comb'; toolComb.classList.add('active'); toolDrop.classList.remove('active'); });
+  resetBtn.addEventListener('click',function(){ particles.length=0; comb=null; prime(); drawBath(); });
+  window.addEventListener('keydown',function(e){
+    if(e.code==='Space'){ e.preventDefault(); gust=1.6; }
+  });
+
+  /* ================= loop ================= */
+  function frame(now){
+    var dt=Math.min(0.05,(now-last)/1000||0.016);
+    last=now; time+=dt;
+    gust*=Math.pow(0.2,dt*2);
+    stepParticles(dt);
+    dripStep(dt);
+    stepComb(dt);
+    if(particles.length||comb||dragging) drawBath();
+    requestAnimationFrame(frame);
+  }
+  /* seed a few starter drops so first impression is rich */
+  dropAtBath(BATH_W*0.34,BATH_H*0.5,'164,61,61',240);
+  dropAtBath(BATH_W*0.6,BATH_H*0.44,'42,75,143',260);
+  dropAtBath(BATH_W*0.5,BATH_H*0.62,'217,155,46',220);
+  fit();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

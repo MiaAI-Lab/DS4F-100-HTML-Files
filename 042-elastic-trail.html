@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elastic Trail — Ribbon Physics</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { height: 100dvh; overflow: hidden; background: #0d0d12; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; cursor: none; }
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: rgba(255,255,255,0.28); font-weight: 200; letter-spacing: .12em; font-size: clamp(13px, 2vh, 18px); text-align: center; pointer-events: none; }
+  .hint b { color: rgba(255,255,255,0.5); font-weight: 400; }
+  .meter { position: absolute; right: 18px; bottom: 14px; color: rgba(255,255,255,0.45); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; text-align: right; line-height: 1.6; pointer-events: none; }
+  .meter span { color: rgba(255,255,255,0.7); }
+  .scrollhint { position: absolute; right: 18px; top: 14px; color: rgba(255,255,255,0.3); font-size: 11px; pointer-events: none; }
+</style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div class="hint">move — the ribbon follows <b>·</b> click for a shockwave <b>·</b> scroll to change thickness</div>
+  <div class="meter">ribbon length <span id="len">—</span> px<br>fps <span id="fps">—</span></div>
+  <div class="scrollhint">scrollwheel = thickness</div>
+<script>
+(function () {
+  "use strict";
+  var cvs = document.getElementById("stage"), ctx = cvs.getContext("2d");
+  var W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cvs.width = Math.round(W * DPR); cvs.height = Math.round(H * DPR);
+    cvs.style.width = W + "px"; cvs.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (mouse.active) centerProject();
+  }
+
+  /* ----- spring point chain ----- */
+  var n = 40, pts, mouse = { x: -100, y: -100, active: false };
+  function initChain() {
+    pts = [];
+    for (var i = 0; i < n; i++) {
+      pts.push({ x: mouse.x, y: mouse.y, px: mouse.x, py: mouse.y, vx: 0, vy: 0 });
+    }
+  }
+  function centerProject() {
+    // move all points so head sits on cursor to avoid a long static ribbon
+    for (var i = 0; i < n; i++) { pts[i].x = mouse.x; pts[i].y = mouse.y; pts[i].px = mouse.x; pts[i].py = mouse.y; }
+  }
+
+  var STIFF = 0.35, DAMP = 0.72;   // spring toward previous point
+  var LEN = 18;
+  function physics(dt) {
+    var s = dt / 16.667;
+    var head = pts[0];
+    head.x = mouse.x; head.y = mouse.y;
+    for (var i = 1; i < n; i++) {
+      var p = pts[i], prev = pts[i - 1];
+      var dx = prev.x - p.x, dy = prev.y - p.y;
+      var d = Math.sqrt(dx * dx + dy * dy) || 1;
+      var force = (d - LEN) * STIFF;
+      p.vx += (dx / d) * force * s;
+      p.vy += (dy / d) * force * s;
+      p.vx *= Math.pow(DAMP, s);
+      p.vy *= Math.pow(DAMP, s);
+      p.px = p.x; p.py = p.y;
+      p.x += p.vx * s; p.y += p.vy * s;
+    }
+  }
+
+  /* ----- sparks ----- */
+  var sparks = [];
+  function spawnSpark(x, y, dir) {
+    for (var i = 0; i < 8; i++) {
+      var a = dir + (Math.random() - 0.5) * 2.2;
+      var sp = 2 + Math.random() * 6;
+      sparks.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1 });
+    }
+  }
+
+  /* ----- shockwave ----- */
+  var waves = [];
+  function shockwave(x, y) {
+    // clear a round hole through the trail instantly by wiping recent path
+    var r = 90 + Math.random() * 40;
+    waves.push({ x: x, y: y, r: 10, target: r, active: true });
+    contextWipe(x, y, r);
+  }
+  function contextWipe(x, y, r) {
+    // simulate erasing the ribbon at that spot: nudge points away in a circle
+    for (var i = 0; i < n; i++) {
+      var dx = pts[i].x - x, dy = pts[i].y - y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < r && d > 1) {
+        var f = (1 - d / r) * 6;
+        pts[i].x += dx / d * f; pts[i].y += dy / d * f;
+      }
+    }
+  }
+
+  /* ----- draw ribbon with taper ----- */
+  var ribbonBase = 9;
+  function drawRibbon() {
+    if (!mouse.active) return;
+    // sample curve points: use the point chain itself
+    var start = 1, skip;
+    var curve = [];
+    for (var i = 0; i < n; i++) curve.push({ x: pts[i].x, y: pts[i].y });
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    var segments = 28;
+    for (var i = 0; i < segments; i++) {
+      var t0 = i / segments, t1 = (i + 1) / segments;
+      var s0 = smooth(curve, t0 * (n - 1)), s1 = smooth(curve, t1 * (n - 1));
+      var width = (1 - t1 * 0.35) * ribbonBase;
+      ctx.strokeStyle = "hsl(" + (300 - t1 * 70) + " 90% 62% / " + (0.85 - t1 * 0.25) + ")";
+      ctx.lineWidth = Math.max(2, width * 0.9);
+      ctx.beginPath();
+      ctx.moveTo(s0.x, s0.y);
+      ctx.lineTo(s1.x, s1.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function smooth(arr, index) {
+    var i = Math.min(Math.max(Math.floor(index), 0), arr.length - 2);
+    var f = index - i;
+    if (i >= arr.length - 1) return arr[arr.length - 1];
+    var p0 = arr[Math.max(i - 1, 0)], p1 = arr[i], p2 = arr[i + 1], p3 = arr[Math.min(i + 2, arr.length - 1)];
+    return {
+      x: catmull(p0.x, p1.x, p2.x, p3.x, f),
+      y: catmull(p0.y, p1.y, p2.y, p3.y, f)
+    };
+  }
+  function catmull(p0, p1, p2, p3, t) {
+    var t2 = t * t, t3 = t2 * t;
+    return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+  }
+
+  /* ----- input ----- */
+  var lastAngle = null, throttle = 0;
+  window.addEventListener("pointerdown", function (e) { shockwave(e.clientX, e.clientY); });
+  window.addEventListener("pointermove", function (e) {
+    if (!mouse.active) seq = 0;
+    mouse.active = true; mouse.x = e.clientX; mouse.y = e.clientY;
+    if (++seq % 400 === 0) lengthUpdate();
+  });
+  var seq = 0;
+
+  window.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    ribbonBase = Math.max(3, Math.min(26, ribbonBase + (e.deltaY < 0 ? 1.5 : -1.5)));
+    lengthUpdate();
+  }, { passive: false });
+
+  function lengthUpdate() {
+    var el = document.getElementById("len");
+    var total = 0;
+    for (var i = 1; i < n; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    el.textContent = Math.round(total / (n - 1) * 100) / 100;
+  }
+
+  /* ----- main loop ----- */
+  var last = performance.now(), frames = 0, fpsAcc = 0, fpsTimer = 0;
+  var prevAngle = 0;
+  function frame(now) {
+    var dt = Math.min(40, now - last); last = now;
+    var s = dt / 16.667;
+    physics(dt);
+    frames++; fpsAcc += dt;
+    if (fpsAcc > 500) {
+      document.getElementById("fps").textContent = Math.round(frames / (fpsAcc / 1000));
+      frames = 0; fpsAcc = 0;
+    }
+
+    // spring toward mouse
+    if (mouse.active) {
+      var head = pts[0];
+      head.x = mouse.x; head.y = mouse.y;
+      // angle-change spark detection
+      var p1 = pts[Math.min(4, n - 1)];
+      var p0 = pts[0];
+      var p2 = pts[Math.min(10, n - 1)];
+      var a1 = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+      var a2 = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+      if (Math.abs(a1 - a2) > 1.2 && throttle <= 0) {
+        var px = (p1.x + p2.x) / 2, py = (p1.y + p2.y) / 2;
+        spawnSpark(px, py, a2 + Math.PI / 2);
+        throttle = 14;
+      }
+      throttle -= s;
+    }
+
+    // advance sparks
+    for (var j = 0; j < sparks.length; j++) {
+      var sp = sparks[j];
+      sp.x += sp.vx * s; sp.y += sp.vy * s;
+      sp.vx *= 0.98; sp.vy *= 0.98;
+      sp.life -= 0.05 * s;
+    }
+    sparks = sparks.filter(function (sp) { return sp.life > 0; });
+
+    // speed history for ribbon smoothness
+    drawScene();
+    requestAnimationFrame(frame);
+  }
+
+  function drawScene() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "lighter";
+    drawRibbon();
+    for (var i = 0; i < sparks.length; i++) {
+      var sp = sparks[i];
+      ctx.fillStyle = "hsl(30 100% 62% / " + sp.life + ")";
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (var w = 0; w < waves.length; w++) {
+      var wv = waves[w];
+      wv.r += (wv.target - wv.r) * 0.06;
+      ctx.strokeStyle = "rgba(255,140,80," + (1 - wv.r / wv.target) * 0.9 + ")";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(wv.x, wv.y, wv.r, 0, Math.PI * 2);
+      ctx.stroke();
+      if (Math.abs(wv.r - wv.target) < 2) wv.active = false;
+    }
+    waves = waves.filter(function (w) { return w.active; });
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  resize();
+  initChain();
+  window.addEventListener("resize", resize);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

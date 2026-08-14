@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Light Trail — a long-exposure light pen</title>
+<style>
+  :root{
+    --void:#05050a;
+    --panel:rgba(14,14,22,0.86);
+    --line:rgba(255,255,255,0.09);
+    --txt:#cfd8ff;
+    --dim:#6b7390;
+    --accent:currentColor;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:var(--void);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  #stage{position:fixed;inset:0;display:block;touch-action:none}
+  #ui{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:center;max-width:94vw;padding:12px 18px;background:var(--panel);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(6px);box-shadow:0 12px 40px rgba(0,0,0,0.55)}
+  .ctl{display:flex;align-items:center;gap:7px;font-size:11px;letter-spacing:1px;color:var(--dim);text-transform:uppercase}
+  .ctl input[type=range]{-webkit-appearance:none;appearance:none;width:92px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--accent),rgba(255,255,255,0.14));outline:none}
+  .ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;border-radius:50%;background:#0e0e16;border:2px solid var(--accent);box-shadow:0 0 10px var(--accent)}
+  .ctl input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#0e0e16;border:2px solid var(--accent)}
+  .ctl output{min-width:30px;text-align:right;color:var(--txt)}
+  .btn{border:1px solid var(--line);background:rgba(255,255,255,0.04);color:var(--txt);font:inherit;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;padding:8px 13px;border-radius:9px;cursor:pointer;transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s,color .2s;user-select:none}
+  .btn:hover{transform:translateY(-1px);color:#fff;box-shadow:0 4px 0 rgba(255,255,255,0.05)}
+  .btn:active{transform:translateY(1px)}
+  .btn.on{background:var(--accent);color:#05050a;border-color:transparent;box-shadow:0 0 18px var(--accent)}
+  #flash{position:fixed;inset:0;pointer-events:none;background:#0ff;opacity:0}
+  #hint{position:fixed;top:12px;left:12px;color:var(--dim);font-size:11px;letter-spacing:2px;line-height:1.9;pointer-events:none}
+  #hint b{color:var(--txt);font-weight:400}
+  @media (max-width:700px){#ui{bottom:10px;width:96vw;justify-content:space-between} .ctl input[type=range]{width:70px} #hint{font-size:9px}}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="flash"></div>
+<div id="hint"><b>DRAG</b> to paint light · <b>SPACE</b> flash-expose · <b>AUTO</b> spirograph</div>
+<div id="ui">
+  <label class="ctl">Hue <input id="hue" type="range" min="0" max="360" value="185"><output id="hueVal">185°</output></label>
+  <label class="ctl">Brush <input id="size" type="range" min="2" max="70" value="16"><output id="sizeVal">16px</output></label>
+  <label class="ctl">Exposure <input id="fade" type="range" min="1" max="40" value="9"><output id="fadeVal">9s</output></label>
+  <button id="autoBtn" class="btn">Auto</button>
+  <button id="clearBtn" class="btn">Clear</button>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('stage');
+  const ctx = cv.getContext('2d');
+  let W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR;
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---- state ----
+  const hueEl = document.getElementById('hue');
+  const sizeEl = document.getElementById('size');
+  const fadeEl = document.getElementById('fade');
+  const hueVal = document.getElementById('hueVal');
+  const sizeVal = document.getElementById('sizeVal');
+  const fadeVal = document.getElementById('fadeVal');
+  const autoBtn = document.getElementById('autoBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const flash = document.getElementById('flash');
+
+  let mouseX = W/2, mouseY = H/2, paintX = W/2, paintY = H/2;
+  let dragging = false;
+  let flashTimer = 0, flashOn = false;
+  let sparkles = [];
+  for (let i = 0; i < 40; i++) sparkles.push({ x: Math.random()*W, y: Math.random()*H, r: Math.random()*2+0.6, sp: Math.random()*14+4, ph: Math.random()*Math.PI*2 });
+  let autoT = Math.random()*1000;
+  const auto = { a: Math.random()*Math.PI*2, turns: 5, rings: 0.2 };
+
+  function sv(name, el, out) { el.addEventListener('input', () => { out.textContent = el.value + (el.id==='hue'?'°':el.id==='fade'?'s':'px'); }); }
+  sv('hue', hueEl, hueVal); sv('size', sizeEl, sizeVal); sv('fade', fadeEl, fadeVal);
+  fadeEl.value=9; fadeVal.textContent='9s';
+
+  clearBtn.addEventListener('click', () => { ctx.clearRect(0,0,W,H); });
+  autoBtn.addEventListener('click', () => { autoBtn.classList.toggle('on'); });
+
+  window.addEventListener('pointermove', e => {
+    mouseX = e.clientX; mouseY = e.clientY;
+    if (autoBtn.classList.contains('on')) return;
+    if (dragging) { /* paint handled in loop */ }
+  });
+  window.addEventListener('pointerdown', e => { dragging = true; mouseX=e.clientX; mouseY=e.clientY; paintX=mouseX; paintY=mouseY; });
+  window.addEventListener('pointerup', e => { dragging = false; });
+  window.addEventListener('blur', () => { dragging = false; });
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space') { flashTimer = 14; }
+  });
+
+  let lastX = paintX, lastY = paintY;
+
+  function drawBrush(x, y, size) {
+    const hue = parseInt(hueEl.value);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, size);
+    g.addColorStop(0, 'hsla(' + hue + ',100%,92%,0.95)');
+    g.addColorStop(0.35, 'hsla(' + hue + ',100%,65%,0.38)');
+    g.addColorStop(1, 'hsla(' + hue + ',100%,55%,0)');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, size + 6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    lastX = x; lastY = y;
+  }
+
+  // ease lag for the pen
+  let px = paintX, py = paintY;
+
+  function tick() {
+    const fading = flashTimer > 0 ? 0 : 1/(60 * parseInt(fadeEl.value));
+    if (flashTimer > 0) flashTimer--;
+    // fade the whole trails canvas
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,' + fading + ')';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    // ease lag pen
+    px += (mouseX - px) * 0.25;
+    py += (mouseY - py) * 0.25;
+
+    const autoOn = autoBtn.classList.contains('on');
+    const penX = autoOn ? W/2 + Math.cos(autoT*0.03)*Math.min(W,H)*0.36 : px;
+    const penY = autoOn ? H/2 + Math.sin(autoT*0.05)*Math.min(W,H)*0.36 : py;
+
+    if (autoOn) {
+      autoT += 0.02;
+      // evolving spirograph
+      const r = Math.min(W,H) * 0.42;
+      const tx = W/2 + Math.cos(autoT*0.035)*r*Math.cos(autoT*0.011);
+      const ty = H/2 + Math.sin(autoT*0.03)*r*Math.sin(autoT*0.013);
+      drawBrush(tx, ty, parseInt(sizeEl.value)*1.2);
+    } else {
+      drawBrush(px, py, parseInt(sizeEl.value));
+      if (dragging) { /* continuation */ }
+    }
+
+    // sparkle drift
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const s of sparkles) {
+      s.y -= s.sp*0.016; s.x += Math.sin((s.y + s.ph)*0.008) * 0.3;
+      if (s.y < -4) { s.y = H + 4; s.x = Math.random()*W; s.ph = Math.random()*Math.PI*2; }
+      const a = 0.25 * (Math.sin((performance.now()*0.003 + s.ph)) * 0.5 + 0.5) + 0.1;
+      ctx.fillStyle = 'rgba(255,255,255,' + a + ')';
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+
+    // cursor reticle
+    ctx.save();
+    ctx.strokeStyle = 'hsla(' + hueEl.value + ',90%,70%,0.9)';
+    ctx.lineWidth = 1;
+    const r = parseInt(sizeEl.value) + 16;
+    ctx.beginPath(); ctx.arc(mouseX, mouseY, r, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath();
+    const tick = r + 5;
+    ctx.moveTo(mouseX - tick, mouseY); ctx.lineTo(mouseX - r - 4, mouseY);
+    ctx.moveTo(mouseX + tick, mouseY); ctx.lineTo(mouseX + r + 4, mouseY);
+    ctx.moveTo(mouseX, mouseY - tick); ctx.lineTo(mouseX, mouseY - r - 4);
+    ctx.moveTo(mouseX, mouseY + tick); ctx.lineTo(mouseX, mouseY + r + 4);
+    ctx.stroke();
+    ctx.restore();
+
+    // flash overlay
+    if (flashTimer > 0) {
+      flash.style.opacity = Math.min(1, flashTimer * 0.05);
+      if (flashTimer <= 1) flash.style.opacity = 0;
+    } else {
+      flash.style.opacity = 0;
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  // touch: allow draw with finger
+  cv.style.touchAction = 'none';
+})();
+</script>
+</body>
+</html>

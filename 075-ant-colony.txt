@@ -1,0 +1,23 @@
+TITLE: Ant Colony
+PROMPT: An ant farm viewed from above, rendered on a #3b2f27 dirt grid with
+darker #241a13 groove cells you can dig by dragging. Hundreds of rust-red
+three-segment ants roam, lay gold pheromone trails that diffuse and evaporate,
+discover food piles you click to place, and find their way home to a nest mouth
+at the top center. Full-screen terrarium with mono HUD (colony size, food
+remaining, pheromone visibility) and a right rail of sliders: ants, evaporation,
+food pile size. Heatmap layer toggles on/off (H), speed multiplier (space).
+DESCRIPTION: Emergent logistics in miniature, built headless on a Float32
+pheromone grid the size of the screen. Hundreds of tiny rust-red ants wander,
+sample three probes ahead of their direction, and probabilistically choose
+their next step — leaving gold pheromone that slowly diffuses and evaporates,
+so the colony's highways visibly form, fade and re-route as food appears. Click
+to drop a food pile and watch the highway re-route in real time; drag to dig
+grooves that disturb the scent trail. A terrarium that is genuinely alive and
+genuinely small. For the patient observer who loves systems.
+TECHNIQUES: headless Float32 pheromone arena, per-ant three-probe sampling,
+stochastic direction choice, box-blur diffusion (separable, torus-safe) every
+6 ticks + evaporation, tiny animated three-segment sprite ants, food-cell
+rendering, heatmap via low-res offscreen canvas putImageData, wheel of sliders.
+INTERACTION: click = place a food pile; drag = dig grooves (dirt removed);
+sliders = ant population, pheromone evaporation rate, food pile size; heatmap
+toggle button + H key; space/button cycles ×1 to ×4 simulation speed.

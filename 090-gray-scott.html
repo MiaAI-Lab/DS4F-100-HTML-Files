@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>090 — Gray Scott</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#3a1f1f;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  canvas#c{position:fixed;inset:0;display:block;cursor:crosshair}
+  .hud{position:fixed;left:18px;top:14px;z-index:5;pointer-events:none}
+  .hud h1{font-size:14px;letter-spacing:.34em;color:#7fe3d4;font-weight:600}
+  .hud p{font-size:9px;letter-spacing:.24em;color:rgba(127,227,212,.55);margin-top:5px}
+  .bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:5;display:flex;gap:10px;align-items:center;padding:10px 16px;border-radius:16px;background:rgba(26,10,10,.6);border:1px solid rgba(61,230,207,.2);backdrop-filter:blur(8px);flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 32px)}
+  .bar button{font:inherit;font-size:10px;letter-spacing:.16em;color:#a8f0e5;background:transparent;border:1px solid rgba(61,230,207,.35);border-radius:999px;padding:7px 11px;cursor:pointer;transition:transform .25s cubic-bezier(.2,1.8,.4,1),background .25s,border-color .25s}
+  .bar button:hover{background:rgba(61,230,207,.14);border-color:#3de6cf;transform:translateY(-1px)}
+  .bar button:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(61,230,207,.45)}
+  .bar button.on{background:#3de6cf;color:#1a0a0a;border-color:#3de6cf}
+  .bar .lb{font-size:9px;letter-spacing:.22em;color:rgba(168,240,229,.55)}
+  .bar input[type=range]{width:90px;accent-color:#3de6cf;cursor:pointer}
+  .bar .rl{font-size:10px;color:#a8f0e5;min-width:40px;text-align:right}
+  .hint{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:5;font-size:9px;letter-spacing:.26em;color:rgba(168,240,229,.45);text-align:center;pointer-events:none;white-space:nowrap}
+  @media(max-width:620px){.bar{gap:7px;padding:9px 10px}.bar input[type=range]{width:64px}.hint{font-size:8px}}
+  noscript{position:fixed;inset:auto 0 48px 0;text-align:center;color:#7fe3d4;font-size:11px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud"><h1>GRAY SCOTT</h1><p>090 · reaction-diffusion · click to poison</p></div>
+<div class="hint">click to inject poison · drag to paint the disturb brush</div>
+<div class="bar" role="toolbar" aria-label="chemistry">
+  <span class="lb">FEED F</span><input id="f" type="range" min="10" max="80" value="36"><span class="rl" id="fv">0.036</span>
+  <span class="lb">KILL K</span><input id="k" type="range" min="45" max="95" value="65"><span class="rl" id="kv">0.065</span>
+  <span class="lb">SPEED</span><input id="sp" type="range" min="1" max="12" value="6"><span class="rl" id="spv">6</span>
+  <button data-f="0.036" data-k="0.065" class="on">DEFAULT</button>
+  <button data-f="0.029" data-k="0.057">MAZE</button>
+  <button data-f="0.0545" data-k="0.062">CORAL</button>
+  <button data-f="0.037" data-k="0.060">PRINTS</button>
+  <button data-f="0.014" data-k="0.045">WAVES</button>
+  <button id="reset">RESET</button>
+</div>
+<noscript>Enable JavaScript to run the chemistry.</noscript>
+<script>
+"use strict";
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+let W=0,H=0,DPR=1;
+const CELL=4;
+let gw=0,gh=0;
+let UA=null,UB=null,VA=null,VB=null;
+let img=null,idat=null;
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';cx.setTransform(DPR,0,0,DPR,0,0);
+  gw=Math.max(80,Math.floor(W/CELL));gh=Math.max(60,Math.floor(H/CELL));
+  UA=new Float32Array(gw*gh);VA=new Float32Array(gw*gh);
+  UB=new Float32Array(gw*gh);VB=new Float32Array(gw*gh);
+  img=cx.createImageData(gw,gh);
+  idat=img.data;
+  seed();
+}
+addEventListener('resize',resize);
+
+/* chemistry */
+let F=0.036,k=0.065,DU=0.2097,DV=0.105,DIFF=0.92;
+const OFF=[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
+function seed(){
+  UA.fill(1);VA.fill(0);
+  const n=Math.max(1,(gw*gh)/26000|0);
+  for(let i=0;i<n;i++){
+    const x=((Math.random()*gw)|0),y=((Math.random()*gh)|0);
+    inject(x,y,2.2);
+  }
+}
+function inject(x,y,r){
+  const R=r*r;
+  for(let j=-40;j<=40;j++)for(let i=-40;i<=40;i++){
+    if(i*i+j*j>R)continue;
+    const px=((x+i)%gw+gw)%gw,py=((y+j)%gh+gh)%gh;
+    const id=py*gw+px;
+    UA[id]=0.2;VA[id]=1.0;
+  }
+}
+function step(){
+  const a=UA,b=VB; /* write into buffers B */
+  const g=gw,h=gh;
+  for(let y=0;y<h;y++){
+    const yU=y===0?h-1:y-1, yD=y===h-1?0:y+1;
+    const rM=yU*g, rC=y*g, rP=yD*g;
+    for(let x=0;x<g;x++){
+      const xL=x===0?g-1:x-1, xR=x===g-1?0:x+1;
+      const i0=rC+x, iL=rC+xL, iR=rC+xR, iU=rM+x, iD=rP+x;
+      const u=UA[i0],v=VA[i0];
+      const uu=UA[iL]+UA[iR]+UA[iU]+UA[iD]+UA[rM+xL]+UA[rM+xR]+UA[rP+xL]+UA[rP+xR];
+      const vv=VA[iL]+VA[iR]+VA[iU]+VA[iD]+VA[rM+xL]+VA[rM+xR]+VA[rP+xL]+VA[rP+xR];
+      const laU=(uu*0.125-u)*4*DIFF;
+      const laV=(vv*0.125-v)*4*DIFF;
+      const uvv=u*v*v;
+      UB[i0]=Math.max(0,Math.min(1,u+(DU*laU-uvv+F*(1-u))));
+      VB[i0]=Math.max(0,Math.min(1,v+(DV*laV+uvv-(F+k)*v)));
+    }
+  }
+  UA.set(UB);VA.set(VB);
+}
+/* rendering: V -> teal on rust */
+let LUT=null;
+function buildLUT(){
+  LUT=new Uint8ClampedArray(1024);
+  const base=[58,31,31],teal=[45,212,191],bright=[222,255,250];
+  for(let i=0;i<256;i++){
+    const v=i/255;
+    let r,g,b;
+    if(v<0.55){const t=v/0.55;r=mix(base[0],teal[0],t);g=mix(base[1],teal[1],t);b=mix(base[2],teal[2],t);}
+    else{const t=(v-0.55)/0.45;r=mix(teal[0],bright[0],t);g=mix(teal[1],bright[1],t);b=mix(teal[2],bright[2],t);}
+    LUT[i*4]=r;LUT[i*4+1]=g;LUT[i*4+2]=b;LUT[i*4+3]=255;
+  }
+}
+function mix(a,b,t){return Math.round(a+(b-a)*Math.min(1,Math.max(0,t)));}
+function render(){
+  const d=idat,N=gw*gh,V=VA,L=LUT;
+  for(let i=0;i<N;i++){
+    let iv=(V[i]*255)|0;if(iv>255)iv=255;
+    const o=i*4;d[o]=L[iv*4];d[o+1]=L[iv*4+1];d[o+2]=L[iv*4+2];
+  }
+}
+function draw(t){
+  /* blit grid upscaled with smoothing */
+  ox.putImageData(img,0,0);
+  cx.imageSmoothingEnabled=true;
+  cx.drawImage(offScreen,0,0,W,H);
+  /* faint vignette */
+  const vg=cx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.4,W/2,H/2,Math.max(W,H)*0.8);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(12,4,4,.5)');
+  cx.fillStyle=vg;cx.fillRect(0,0,W,H);
+}
+const offScreen=document.createElement('canvas');
+const ox=offScreen.getContext('2d');
+function frame(t){
+  const steps=+document.getElementById('sp').value;
+  for(let i=0;i<steps;i++)step();
+  render();
+  draw(t/1000);
+  requestAnimationFrame(frame);
+}
+/* ---------- ui ---------- */
+const $=id=>document.getElementById(id);
+const spdEl=document.getElementById('sp');
+spdEl.addEventListener('input',e=>{document.getElementById('spv').textContent=e.target.value;});
+$('f').addEventListener('input',e=>{F=e.target.value/1000;$('fv').textContent=F.toFixed(3);});
+$('k').addEventListener('input',e=>{k=e.target.value/1000;$('kv').textContent=k.toFixed(3);});
+document.querySelectorAll('.bar button[data-f]').forEach(bt=>{
+  bt.addEventListener('click',()=>{
+    F=+bt.dataset.f;k=+bt.dataset.k;
+    $('f').value=Math.round(F*1000);$('k').value=Math.round(k*1000);
+    $('fv').textContent=F.toFixed(3);$('kv').textContent=k.toFixed(3);
+    document.querySelectorAll('.bar button[data-f]').forEach(b=>b.classList.toggle('on',b===bt));
+  });
+});
+let brush=0;let brushR=9;
+$('reset').addEventListener('click',()=>{seed();});
+function disturb(x,y){inject(x,y,brushR);}
+cv.addEventListener('pointerdown',e=>{brush=1;disturb(e.clientX/CELL,e.clientY/CELL);});
+cv.addEventListener('pointermove',e=>{if(brush)disturb(e.clientX/CELL,e.clientY/CELL);});
+addEventListener('pointerup',()=>{brush=0;});
+let last=performance.now();
+addEventListener('load',()=>{
+  resize();buildLUT();
+  offScreen.width=gw;offScreen.height=gh;
+  last=performance.now();requestAnimationFrame(frame);
+});
+</script>
+</body>
+</html>

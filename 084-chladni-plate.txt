@@ -1,0 +1,28 @@
+TITLE: Chladni Plate — sand finds the standing-wave nodal lines
+PROMPT: A centered square plate of dark graphite (#17181c) on a near-black
+laboratory backdrop, sprinkled with pale sand (#e8dcc8). Two frequency
+sliders, a and b, control the standing-wave field amp = |sin(pi·a·u)·sin(pi·b·v)|
+across the plate; sand grains wander with a jitter whose size is proportional
+to local vibration amplitude, so they drift relentlessly toward the still
+(zero-amplitude) nodal lines and pile up into ever finer patterns. A numeric
+readout sits at the plate's foot, a bank of famous mode-ratio preset buttons
+(1:1, 2:3, 3:4, 4:5 …) offers instant classics, a sweep animates the frequency
+across the whole range, and clicking the plate delivers a thump that makes all
+grains jump and settle again. When a,b land close to integer modes a warm
+resonance glow ring blooms around the plate. Monospace type throughout.
+DESCRIPTION: A standing-wave instrument rendered as a contemplative art piece.
+Watching thousands of pale grains self-organize into the hyperbola-and-plus
+signs of Chladni's classic patterns is quietly thrilling — the machine is
+discovering structure you merely hinted at. The sleek dark instrument panel
+feels like something from a physics cabinet of curiosities. Built for tinkerers
+and pattern lovers who can spend twenty minutes sliding a from 2.0 to 2.9 just
+to watch the lines breathe.
+TECHNIQUES: amplitude-field evaluation on the fly (sin·sin products),
+per-grain relaxation biased along the negative amplitude gradient, jitter
+magnitude proportional to local amplitude (grain "stick" at nodes), grid
+palette on the plate, resonance glow ring gated on integer-mode proximity,
+sawtooth frequency sweep, mode preset bank, click-thump impulse
+INTERACTION: Sliders (or arrow keys) fine-tune a and b; preset buttons jump to
+famous modal ratios; sweep rides the frequency across the range and back; a
+click on the plate (or the thump button) makes all grains jump once and settle;
+reset scatters the sand afresh.

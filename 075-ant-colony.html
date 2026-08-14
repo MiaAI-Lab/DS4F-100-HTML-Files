@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ant Colony · 075</title>
+<style>
+  :root{
+    --dirt:#3b2f27;
+    --groove:#241a13;
+    --rust:#a03a1f;
+    --gold:#d9a441;
+    --text:#d8cfc2;
+    --dim:#8a7d6c;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:var(--dirt);overflow:hidden;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text)}
+  canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hud{position:fixed;top:16px;left:20px;z-index:5;font-size:10px;letter-spacing:.18em;
+    line-height:2.1;color:var(--dim);pointer-events:none}
+  #hud b{color:var(--rust);font-weight:400}
+  #hud b.gold{color:var(--gold)}
+  #legend{position:fixed;top:16px;right:20px;z-index:5;text-align:right;
+    font-size:9px;letter-spacing:.22em;color:var(--dim);line-height:2.2}
+  #legend .g{color:var(--gold)}
+  #rail{position:fixed;right:16px;top:50%;transform:translateY(-50%);z-index:6;
+    display:flex;flex-direction:column;gap:14px;background:rgba(38,28,21,.88);
+    border:1px solid #57432f;border-radius:12px;padding:14px 12px;
+    box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  .grp{display:flex;flex-direction:column;gap:4px}
+  .gl{font-size:8px;letter-spacing:.22em;color:var(--dim)}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:110px;height:3px;
+    background:#57432f;border-radius:2px;outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+    width:12px;height:12px;border-radius:50%;background:var(--gold);cursor:pointer;
+    border:2px solid #241a13}
+  input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;
+    background:var(--gold);border:none;cursor:pointer}
+  .btn{font-family:inherit;font-size:9px;letter-spacing:.12em;background:#4a3a2a;
+    color:var(--text);border:1px solid #57432f;border-radius:7px;padding:8px 10px;
+    cursor:pointer;transition:all .2s}
+  .btn:hover{border-color:var(--gold);color:var(--gold)}
+  .btn.on{background:var(--gold);color:#2a1f15;border-color:var(--gold)}
+  .btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  #cap{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:5;
+    font-size:10px;letter-spacing:.2em;color:var(--dim);white-space:nowrap;text-align:center}
+  #cap .hot{color:var(--rust)}
+  @media(max-width:640px){#legend{display:none}#rail{transform:none;top:auto;bottom:64px;right:50%;margin-right:-180px;flex-direction:row;flex-wrap:wrap;width:360px}#rail .grp{width:150px}#cap{bottom:auto;top:50%}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div>COLONY <b id="cnt">0</b></div>
+  <div>FOOD <b class="gold" id="food">0</b></div>
+  <div>PHEROMONE <b id="phState">HIDDEN</b></div>
+</div>
+<div id="legend"><span class="g">●</span> PHEROMONE ROADS<br>FOOD PILES · NEST MOUTH</div>
+<div id="cap">click = <span class="hot">place a food pile</span> · drag = dig a groove · <span class="g">H</span> heatmap</div>
+<div id="rail">
+  <div class="grp"><span class="gl">ANTS</span><input id="ants" type="range" min="20" max="400" value="220"></div>
+  <div class="grp"><span class="gl">EVAPORATION</span><input id="evap" type="range" min="0" max="100" value="14"></div>
+  <div class="grp"><span class="gl">FOOD PILE</span><input id="foodSize" type="range" min="5" max="80" value="30"></div>
+  <button id="heatBtn" class="btn" type="button">HEATMAP</button>
+  <button id="speedBtn" class="btn" type="button">1× SPEED</button>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const cv=document.getElementById('c');
+  const cx=cv.getContext('2d');
+  const CELL=9;
+  let W=0,H=0,DPR=1,GW=0,GH=0;
+  let phe=null;         // Float32Array pheromone
+  let dug=null;         // Uint8Array grooves (dug tunnels)
+  let food=null;        // Float32Array amount of food per cell
+  let foodTotal=0;
+  let heatOn=false;
+  let speedMul=1;
+  let off=null;         // low-res heat canvas
+
+  const ants=[];
+  const MAXA=400;
+  let t=0,last=performance.now(),tick=0;
+
+  const cntEl=document.getElementById('cnt');
+  const foodEl=document.getElementById('food');
+  const phEl=document.getElementById('phState');
+  const antsCtrl=document.getElementById('ants');
+  const evapCtrl=document.getElementById('evap');
+  const foodSizeCtrl=document.getElementById('foodSize');
+  const heatBtn=document.getElementById('heatBtn');
+  const speedBtn=document.getElementById('speedBtn');
+  let nestX=0,nestY=0;
+
+  function grid(){
+    GW=Math.ceil(W/CELL);GH=Math.ceil(H/CELL);
+    phe=new Float32Array(GW*GH);
+    dug=new Uint8Array(GW*GH);
+    food=new Float32Array(GW*GH);
+    foodTotal=0;
+    // nest mouth near top center
+    nestX=Math.floor(GW/2);nestY=Math.floor(GH*0.05);
+    // ring of dug grooves around nest so ants can exit
+    for(let y=-2;y<=2;y++)for(let xx=-3;xx<=3;xx++){
+      dug[(nestY+y)*GW+(nestX+xx)]=1;
+    }
+    replenish();
+  }
+  function replenish(){
+    // place a starter cluster of food a bit away from nest
+    const px=nestX+Math.floor(GW*0.18),py=nestY+Math.floor(GH*0.55);
+    const r=3;
+    for(let y=-r;y<=r;y++)for(let xx=-r;xx<=r;xx++){
+      if(Math.random()<0.82){
+        const amt=6+Math.floor(Math.random()*14);
+        const cell=(py+y)*GW+(px+xx);
+        food[cell]+=amt;foodTotal+=amt;
+      }
+    }
+  }
+
+  function idx(x,y){return ((y%GH)+GH)%GH*GW+(((x%GW)+GW)%GW);}
+  function probe(x,y){
+    return phe[idx(Math.floor(x/CELL),Math.floor(y/CELL))]+0.001;
+  }
+
+  function spawnAnt(x,y){
+    if(ants.length>=MAXA)return;
+    ants.push({x:x,y:y,a:Math.random()*6.28,carry:0,phase:Math.random()*6.28,home:0,
+               speed:34+Math.random()*22});
+  }
+
+  function step(dt){
+    const e=parseFloat(evapCtrl.value)/100;
+    const evapF=Math.pow(1-e*0.5,dt*8);
+    // evaporate & decay
+    const len=phe.length;
+    for(let i=0;i<len;i++){phe[i]*=evapF;}
+    // diffuse every ~5 ticks — small box blur
+    if(++tick%6===0)diffuse();
+    // manage ant population toward slider target
+    const target=parseInt(antsCtrl.value,10);
+    if(ants.length<target&&Math.random()<0.2){
+      spawnAnt(nestX*CELL+CELL/2+(Math.random()-0.5)*20,nestY*CELL+CELL/2);
+    }
+    while(ants.length>target&&ants.length>0)ants.pop();
+
+    const look=CELL*2.4;
+    for(const a of ants){
+      a.phase+=dt*9;
+      // 3 probes ahead
+      let best=0,bestDir=0;
+      for(let s=-1;s<=1;s++){
+        const ba=a.a+s*0.55;
+        const bx=a.x+Math.cos(ba)*look,by=a.y+Math.sin(ba)*look;
+        const v=probe(bx,by);
+        // carriers bias toward nest direction
+        let vv=v;
+        if(a.carry){
+          const homeAng=Math.atan2(nestY*CELL-a.y,nestX*CELL-a.x);
+          let da=homeAng-a.a; while(da>Math.PI)da-=6.2832; while(da<-Math.PI)da+=6.2832;
+          vv+=Math.max(0,1-Math.abs(da-s)*0.8)*1.6 - Math.abs(da-s)*0.25;
+        }
+        // weighted random pick
+        const r=Math.random()*3.4;
+        if(r< vv && vv>best){best=vv;bestDir=s;}
+        else if(r>=vv&&s===0){bestDir=0;}
+      }
+      if(Math.random()<0.35)bestDir=0; // keeps some wandering
+      a.a+=bestDir*0.42;
+      if(a.carry)a.speedEff=Math.max(18,a.speed*0.65);
+      else a.speedEff=a.speed;
+      const s=a.carry?26:a.speed;
+      a.x+=Math.cos(a.a)*s*dt;
+      a.y+=Math.sin(a.a)*s*dt;
+      // bounds: wrap with soft repel from edges
+      if(a.x<2){a.x=2;a.a=Math.PI-a.a;}
+      if(a.x>W-2){a.x=W-2;a.a=Math.PI-a.a;}
+      if(a.y<2){a.y=2;a.a=-a.a;}
+      if(a.y>H-2){a.y=H-2;a.a=Math.PI+a.a;}
+      if(a.y<-2)continue;
+      // check food pickup
+      const fi=idx(Math.floor(a.x/CELL),Math.floor(a.y/CELL));
+      if(!a.carry&&food[fi]>0){
+        food[fi]-=1;foodTotal--;a.carry=1;
+      }else if(a.carry){
+        // drop pheromone at cell being walked
+        // strong drop
+        phe[fi]=Math.min(4,phe[fi]+0.5*speedMul);
+        // deposit at nest
+        const nx=Math.floor(a.x/CELL),ny=Math.floor(a.y/CELL);
+        if(Math.abs(nx-nestX)<3&&Math.abs(ny-nestY)<3){
+          a.carry=0;a.home=0;food[fi]=Math.max(0,food[fi]);
+        }
+      }else{
+        phe[fi]=Math.min(4,phe[fi]+0.06*speedMul); // light trail while roaming
+      }
+      if(foodTotal<0)foodTotal=0;
+    }
+  }
+
+  function diffuse(){
+    const src=phe, g=GW,gh=GH;
+    // 1-pass box blur (separable-ish) using copy
+    const tmp=new Float32Array(src.length);
+    for(let y=0;y<gh;y++){
+      for(let x=0;x<g;x++){
+        tmp[y*g+x]=(src[y*g+((x-1+g)%g)]+src[y*g+x]+src[y*g+((x+1)%g)])/3;
+      }
+    }
+    for(let y=0;y<gh;y++){
+      const yp=((y-1+gh)%gh)*g,yn=((y+1)%gh)*g,y0=y*g;
+      for(let x=0;x<g;x++){
+        phe[y0+x]=(tmp[yp+x]+tmp[y0+x]+tmp[yn+x])/3*0.965;
+      }
+    }
+    const evapF=Math.pow(1-parseFloat(evapCtrl.value)/100,0.06);
+    const n=phe.length;
+    for(let i=0;i<n;i++)phe[i]*=evapF;
+  }
+
+  function renderHeat(){
+    if(!off){off=document.createElement('canvas');}
+    if(off.width!==GW||off.height!==GH){off.width=GW;off.height=GH;}
+    const octx=off.getContext('2d',{willReadFrequently:false});
+    const img=octx.createImageData(GW,GH);
+    const d=img.data;
+    for(let i=0;i<phe.length;i++){
+      const v=phe[i];
+      if(v<0.02){d[i*4+3]=0;continue;}
+      const a=Math.min(1,v*0.9);
+      d[i*4]=217;d[i*4+1]=164;d[i*4+2]=65;d[i*4+3]=Math.floor(a*255);
+    }
+    octx.putImageData(img,0,0);
+    cx.globalCompositeOperation='lighter';
+    cx.imageSmoothingEnabled=true;
+    cx.drawImage(off,0,0,W,H);
+    cx.globalCompositeOperation='source-over';
+  }
+
+  // digs / walls
+  let digging=false,lastDG=null;
+  cv.addEventListener('pointerdown',e=>{
+    if(e.detail>1)return;
+    if(e.button===0)digging=true;
+    lastDG=null;
+  });
+  cv.addEventListener('pointermove',e=>{
+    if(!digging)return;
+    const gx=Math.floor(e.clientX/CELL),gy=Math.floor(e.clientY/CELL);
+    if(gx<0||gy<0||gx>=GW||gy>=GH)return;
+    const key=gy*GW+gx;
+    // dig groove between last & current (line)
+    if(lastDG){
+      const x0=Math.floor(lastDG.x/CELL),y0=Math.floor(lastDG.y/CELL);
+      const steps=Math.max(1,Math.ceil(Math.hypot(gx-x0,gy-y0)));
+      for(let s=1;s<=steps;s++){
+        const xx=x0+Math.round((gx-x0)*s/steps),yy=y0+Math.round((gy-y0)*s/steps);
+        if(xx<0||yy<0||xx>=GW||yy>=GH)continue;
+        dug[yy*GW+xx]=1;
+        if(Math.random()<0.3)phe[yy*GW+xx]*=0.7;  // dirt removed: weaker route scent
+      }
+    }else{
+      dug[key]=1;
+    }
+    lastDG={x:e.clientX,y:e.clientY};
+  });
+  window.addEventListener('pointerup',()=>{digging=false;});
+  cv.addEventListener('click',e=>{
+    if(e.detail>1)return;
+    const gx=Math.floor(e.clientX/CELL),gy=Math.floor(e.clientY/CELL);
+    const amt=parseInt(foodSizeCtrl.value,10);
+    const r=2;
+    for(let y=-r;y<=r;y++)for(let xx=-r;xx<=r;xx++){
+      const cx2=gx+xx,cy2=gy+y;if(cx2<0||cy2<0||cx2>=GW||cy2>=GH)continue;
+      food[cy2*GW+cx2]+=amt;foodTotal+=amt;
+    }
+  });
+  cv.addEventListener('dblclick',e=>{e.preventDefault();});
+
+  heatBtn.addEventListener('click',()=>{
+    heatOn=!heatOn;heatBtn.classList.toggle('on',heatOn);
+    phEl.textContent=heatOn?'VISIBLE':'HIDDEN';
+  });
+  speedBtn.addEventListener('click',()=>{
+    speedMul=speedMul===1?4:1;
+    speedBtn.textContent=(speedMul===1?'1× SPEED':'4× SPEED');
+  });
+  window.addEventListener('keydown',e=>{
+    if(e.code==='KeyH')heatBtn.click();
+    if(e.code==='Space'){e.preventDefault();speedBtn.click();}
+  });
+
+  function render(){
+    // dirt
+    cx.fillStyle='#3b2f27';cx.fillRect(0,0,W,H);
+    // speckle
+    cx.fillStyle='rgba(90,72,55,0.4)';
+    for(let i=0;i<260;i++){
+      const sx=(i*7919)%W,sy=(i*104729)%H;
+      cx.fillRect(sx,sy,2,2);
+    }
+    // grooves (dug)
+    cx.fillStyle='#241a13';
+    for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){if(dug[y*GW+x])cx.fillRect(x*CELL,y*CELL,CELL,CELL);}
+    // food piles
+    for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){
+      const f=food[y*GW+x];
+      if(f>0){
+        const s=Math.min(CELL*0.9, 1.2+Math.sqrt(f)*0.7);
+        cx.fillStyle='#e8c96a';
+        cx.beginPath();cx.arc(x*CELL+CELL/2,y*CELL+CELL/2,s,0,Math.PI*2);cx.fill();
+      }
+    }
+    // pheromone heat
+    if(heatOn)renderHeat();
+    // nest mouth
+    cx.fillStyle='#1a120c';
+    cx.beginPath();cx.arc(nestX*CELL+CELL/2,nestY*CELL+CELL/2,CELL*1.6,0,Math.PI*2);cx.fill();
+    cx.strokeStyle='rgba(217,164,65,.5)';cx.lineWidth=1;
+    cx.beginPath();cx.arc(nestX*CELL+CELL/2,nestY*CELL+CELL/2,CELL*2,0,Math.PI*2);cx.stroke();
+    // ants — tiny three-segment bodies
+    for(const a of ants){
+      const bx=a.x,by=a.y,ang=a.a;
+      const sway=Math.sin(a.phase)*0.32;
+      cx.save();cx.translate(bx,by);cx.rotate(ang);
+      const seg=2.1;
+      // tail
+      cx.fillStyle='#7c2c14';
+      cx.beginPath();cx.arc(-seg*1.1+sway*0.4,-sway*0.5,1.0,0,Math.PI*2);cx.fill();
+      // thorax
+      cx.fillStyle='#a03a1f';
+      cx.beginPath();cx.arc(-0.2,0,1.2,0,Math.PI*2);cx.fill();
+      // head
+      cx.fillStyle='#b8492a';
+      cx.beginPath();cx.arc(seg*1.1,-sway*0.3,1.15,0,Math.PI*2);cx.fill();
+      // carried crumb
+      if(a.carry){cx.fillStyle='#e8c96a';cx.beginPath();cx.arc(seg*2.2,-sway*0.2,1.2,0,Math.PI*2);cx.fill();}
+      cx.restore();
+    }
+  }
+
+  function fit(){
+    W=cv.clientWidth;H=cv.clientHeight;
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    cv.width=W*DPR;cv.height=H*DPR;
+    cx.setTransform(DPR,0,0,DPR,0,0);
+    if(GW*GH!==Math.ceil(W/CELL)*Math.ceil(H/CELL)){grid();}
+    else{ // just recheck sizes
+      if(Math.ceil(W/CELL)!==GW||Math.ceil(H/CELL)!==GH){grid();}
+    }
+  }
+  addEventListener('resize',fit);
+
+  function frame(){
+    const now=performance.now();
+    let dt=(now-last)/1000;last=now;
+    if(dt>0.05)dt=0.05;
+    t+=dt;
+    step(dt*speedMul);
+    render();
+    requestAnimationFrame(frame);
+  }
+  setInterval(()=>{
+    cntEl.textContent=ants.length;
+    foodEl.textContent=Math.max(0,Math.floor(foodTotal));
+  },250);
+
+  fit();
+  // seed ants
+  for(let i=0;i<180;i++){
+    spawnAnt(nestX*CELL+CELL/2+(Math.random()-0.5)*30,nestY*CELL+CELL/2+(Math.random()-0.5)*12);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

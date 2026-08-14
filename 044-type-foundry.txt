@@ -1,0 +1,5 @@
+TITLE: Type Foundry — Live Specimen
+PROMPT: Build an editorial type specimen page for the master word "WANDER": six dials in a left rail control fake weight (stroke + weight), width, slant, letterspacing, size and ink texture via CSS custom properties; the specimen sits in a centered grid on warm paper. Annotations with vermilion leader lines point to cap height, ascender and baseline. A baseline ruler shimmers after every dial change; clicking the baseline annotation toggles a grid overlay showing baseline and x-height lines. Dice button throws a random aesthetic combo. Paper grain, ultramarine accents, mono metrics readout.
+DESCRIPTION: A foundry-window into a single word — turn every dial and watch one specimen morph through dozens of settings. For typographers and type-curious wanderers. Editorial, warm, precise.
+TECHNIQUES: CSS custom-property-driven type transforms, rAF easing, editorial annotation leader lines, baseline grid overlay, range sliders with live metrics, ink texture via text-shadow and stroke
+INTERACTION: sliders drive the specimen live; dice button randomizes a combination; clicking the baseline annotation toggles the grid overlay

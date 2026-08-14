@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mandala Lab — n°12</title>
+<style>
+:root{
+  --mid:#101322; --gold:#ffd166; --panel:#181c30;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--mid);color:#e8e6f0;font-family:var(--mono);overflow:hidden}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+::selection{background:var(--gold);color:var(--mid)}
+
+.app{display:flex;height:100dvh;width:100dvw}
+.stage{flex:1 1 auto;position:relative;min-width:0}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage .title{position:absolute;top:22px;left:26px;z-index:2;pointer-events:none;
+  font-size:.62rem;letter-spacing:.4em;text-transform:uppercase;color:rgba(232,230,240,.55)}
+.stage .title b{color:var(--gold)}
+.stage .seed{position:absolute;bottom:22px;left:26px;z-index:2;pointer-events:none;
+  font-size:.56rem;letter-spacing:.3em;color:rgba(232,230,240,.4)}
+.stage .seed i{color:var(--gold);font-style:normal}
+
+.panel{flex:0 0 min(340px,100%);width:min(340px,100%);background:var(--panel);border-left:1px solid rgba(255,209,102,.18);
+  overflow-y:auto;padding:24px 26px 30px;display:flex;flex-direction:column;gap:18px}
+.panel h1{font-size:.72rem;letter-spacing:.4em;text-transform:uppercase;color:var(--gold);font-weight:400;
+  padding-bottom:16px;border-bottom:1px solid rgba(255,209,102,.14)}
+.ctrl label{display:flex;justify-content:space-between;font-size:.58rem;letter-spacing:.22em;text-transform:uppercase;
+  color:rgba(232,230,240,.72);margin-bottom:6px}
+.ctrl label output{color:var(--gold)}
+.ctrl{margin-bottom:14px}
+.ctrl+div.ctrl{margin-top:2px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:rgba(232,230,240,.25);border-radius:2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin-top:-6px;
+  border-radius:50%;background:var(--gold);box-shadow:0 0 10px rgba(255,209,102,.8)}
+input[type=range]::-moz-range-track{height:2px;background:rgba(232,230,240,.25);border-radius:2px}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--gold);box-shadow:0 0 10px rgba(255,209,102,.8)}
+
+h2{font-size:.58rem;letter-spacing:.3em;text-transform:uppercase;color:rgba(232,230,240,.55);font-weight:400;
+  margin:16px 0 8px;padding-top:16px;border-top:1px solid rgba(232,230,240,.1)}
+.presets{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.presets button{font-family:var(--mono);font-size:.54rem;letter-spacing:.18em;text-transform:uppercase;color:#f4f1e8;
+  background:rgba(255,209,102,.07);border:1px solid rgba(255,209,102,.28);border-radius:4px;padding:9px 6px;cursor:pointer;
+  transition:background .3s ease,box-shadow .3s ease,transform .15s ease}
+.presets button:hover{background:rgba(255,209,102,.18);box-shadow:0 0 14px rgba(255,209,102,.25)}
+.presets button:active{transform:scale(.96)}
+.actions{display:flex;gap:8px;margin-top:6px}
+.actions button{flex:1;font-family:var(--mono);font-size:.56rem;letter-spacing:.2em;text-transform:uppercase;padding:11px 8px;
+  border-radius:4px;cursor:pointer;transition:filter .3s ease,transform .15s ease}
+#export{color:var(--mid);background:var(--gold);border:0;font-weight:700}
+#export:hover{filter:brightness(1.08)}
+#export:active{transform:scale(.97)}
+#clear{color:#e8e6f0;background:transparent;border:1px solid rgba(232,230,240,.3)}
+#clear:hover{border-color:var(--gold);color:var(--gold)}
+.footnote{font-size:.5rem;line-height:1.8;letter-spacing:.14em;color:rgba(232,230,240,.4)}
+@media(max-width:760px){.app{flex-direction:column}.panel{flex:0 0 auto;width:100%;max-height:46dvh;border-left:0;border-top:1px solid rgba(255,209,102,.18)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage">
+    <p class="title">Mandala <b>Lab</b> — n°12 · generative drawing</p>
+    <p class="seed"><i>&#8226;</i> live spin <i>//</i> flame preset timed <i>//</i> export as png</p>
+    <canvas id="cv"></canvas>
+  </div>
+
+  <aside class="panel">
+    <h1>Controls</h1>
+    <div class="ctrl">
+      <label for="petals">Petals <output id="v"></output></label>
+      <input type="range" id="petals" min="2" max="24" value="8">
+    </div>
+    <div class="ctrl">
+      <label for="sym">Symmetry <output></output></label>
+      <input type="range" id="sym" min="2" max="24" value="8">
+    </div>
+    <div class="ctrl">
+      <label for="radius">Radius <output></output></label>
+      <input type="range" id="radius" min="8" max="75" step="1" value="46">
+    </div>
+    <div class="ctrl">
+      <label for="thick">Thickness <output></output></label>
+      <input type="range" id="thick" min="1" max="8" step="1" value="2">
+    </div>
+    <div class="ctrl">
+      <label for="hue">Hue <output></output></label>
+      <input type="range" id="hue" min="0" max="360" value="48">
+    </div>
+    <div class="ctrl">
+      <label for="spin">Spin speed <output></output></label>
+      <input type="range" id="spin" min="0" max="100" value="26">
+    </div>
+
+    <h2>Presets</h2>
+    <div class="presets" id="presets">
+      <button data-p="star">Star</button>
+      <button data-p="bloom">Bloom</button>
+      <button data-p="crest">Crest</button>
+      <button data-p="dune">Dune</button>
+      <button data-p="spike">Spike</button>
+      <button data-p="lotus">Lotus</button>
+    </div>
+    <div class="actions">
+      <button id="export">Export png</button>
+      <button id="clear">Reset</button>
+    </div>
+    <p class="footnote">Radial symmetry — draw once, echo N times.<br>Hue cycles automatically while the lab runs.</p>
+  </aside>
+</div>
+
+<script>
+(function(){
+  var cv=document.getElementById('cv');
+  var ctx=cv.getContext('2d');
+  var W=0,H=0,DPR=1;
+
+  function fit(){
+    DPR=(window.devicePixelRatio||1);
+    W=cv.clientWidth; H=cv.clientHeight;
+    cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  window.addEventListener('resize',fit);
+
+  var params={petals:8,sym:8,radiusPct:46,thick:2,hue:48,spin:26};
+
+  function read(el){return parseFloat(el.value);}
+  var sliderEls={};
+  ['petals','sym','radius','thick','hue','spin'].forEach(function(id){
+    var el=document.getElementById(id);
+    sliderEls[id]=el;
+    el.addEventListener('input',function(){
+      params[id==='radius'? 'radiusPct':id]=read(el);
+      var out=el.parentElement.querySelector('output');
+      if(out)out.textContent=el.value;
+      syncCheck(el);
+    });
+  });
+  function syncCheck(el){ /* placeholder for future validation */ }
+
+  // preset definitions
+  var PRESETS={
+    star:  {petals:5, sym:10, radiusPct:46, thick:2, hue:45,  spin:26},
+    bloom: {petals:12,sym:6,  radiusPct:50, thick:3.5,hue:330, spin:20},
+    crest: {petals:4, sym:12, radiusPct:58, thick:2.5,hue:205, spin:34},
+    dune:  {petals:6, sym:9,  radiusPct:54, thick:5,  hue:28,  spin:14},
+    spike: {petals:3, sym:14, radiusPct:70, thick:1.5,hue:140, spin:44},
+    lotus: {petals:16,sym:4,  radiusPct:48, thick:2,  hue:265, spin:12}
+  };
+  function applyPreset(p){
+    var v=PRESETS[p];
+    Object.keys(v).forEach(function(k){
+      var el=sliderEls[k];
+      el.value=v[k];
+      params[k]=v[k];
+      var out=el.parentElement.querySelector('output');
+      if(out)out.textContent=v[k];
+    });
+  }
+  document.getElementById('presets').addEventListener('click',function(e){
+    var b=e.target.closest('button'); if(!b)return;
+    applyPreset(b.dataset.p);
+  });
+  document.getElementById('clear').addEventListener('click',function(){applyPreset('star');});
+
+  // mandala drawing — radial symmetry echo
+  function unit(P,R,spin,hue){
+    ctx.strokeStyle='hsla('+hue+',82%,66%,.92)';
+    ctx.fillStyle='hsla('+((hue+24)%360)+',78%,58%,.88)';
+    var i,a,cx,cy,dotr=Math.max(2,params.thick*0.9);
+    for(i=0;i<P;i++){
+      a=i*2*Math.PI/P+spin;
+      cx=Math.cos(a);cy=Math.sin(a);
+      ctx.beginPath();
+      ctx.moveTo(cx*R*0.12,cy*R*0.12);
+      ctx.quadraticCurveTo(cx*R*0.62-cy*R*0.26,cy*R*0.62+cx*R*0.26,cx*R,cy*R);
+      ctx.stroke();
+      ctx.beginPath();
+      var dr=R*0.62;
+      var ba=a+Math.PI/P;
+      ctx.arc(Math.cos(ba)*dr,Math.sin(ba)*dr,dotr,0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.strokeStyle='hsla('+((hue+45)%360)+',78%,68%,.38)';
+    for(i=0;i<P;i++){
+      a=i*2*Math.PI/P+spin*0.5;
+      cx=Math.cos(a);cy=Math.sin(a);
+      ctx.beginPath();
+      ctx.moveTo(cx*R*0.2,cy*R*0.2);
+      ctx.lineTo(cx*R*0.85,cy*R*0.85);
+      ctx.stroke();
+    }
+    var g=ctx.createRadialGradient(0,0,0,0,0,R*0.18);
+    g.addColorStop(0,'hsla('+hue+',80%,60%,.95)');
+    g.addColorStop(1,'transparent');
+    ctx.fillStyle=g;
+    ctx.beginPath();ctx.arc(0,0,R*0.18,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='hsla('+hue+',70%,70%,.14)';
+    ctx.lineWidth=1;
+    ctx.beginPath();ctx.arc(0,0,R*0.92,0,Math.PI*2);ctx.stroke();
+  }
+
+  function draw(t){
+    ctx.clearRect(0,0,W,H);
+    ctx.save();
+    ctx.translate(W/2,H/2);
+    ctx.lineCap='round';ctx.lineJoin='round';
+    var spin=t*params.spin*0.06;
+    var R=Math.min(W,H)*params.radiusPct/100;
+    ctx.lineWidth=params.thick;
+    for(var c=0;c<params.sym;c++){
+      ctx.save();
+      ctx.rotate(c*2*Math.PI/params.sym);
+      unit(params.petals,R,spin,params.hue+((c*37)%360)*0);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  var running=true;
+  function loop(ts){
+    if(running)draw(ts/1000);
+    requestAnimationFrame(loop);
+  }
+  fit();
+  loop(0);
+  setTimeout(function(){draw(0);},0);
+
+  // export current frame as png — opens in a new tab (falls back to a download anchor)
+  document.getElementById('export').addEventListener('click',function(){
+    if(running){draw(performance.now()/1000);}
+    var url=cv.toDataURL('image/png');
+    var win=window.open(url,'_blank');
+    if(!win){var a=document.createElement('a');a.href=url;a.download='mandala.png';document.body.appendChild(a);a.click();a.remove();}
+  });
+})();
+</script>
+</body>
+</html>

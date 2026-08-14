@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Letter Physics — bounce on a trampoline</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:linear-gradient(180deg,#dff0ff 0%,#eaf7ff 55%,#cfe7ff 100%)}
+  #clouds{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+  #clouds i{position:absolute;display:block;background:rgba(255,255,255,0.92);border-radius:50%;box-shadow:0 0 40px rgba(255,255,255,0.8)}
+  #boards{position:fixed;left:0;right:0;bottom:0;height:22vh;background:linear-gradient(180deg,#9fb2c4,#7d93a8);border-top:6px solid #5f7489;box-shadow:inset 0 18px 30px rgba(255,255,255,0.25), 0 -4px 10px rgba(31,48,60,0.35)}
+  #boards::after{content:"";position:absolute;top:0;left:0;right:0;height:10px;background:linear-gradient(180deg,rgba(255,255,255,0.4),transparent)}
+  #grip{position:fixed;left:50%;bottom:21.6vh;transform:translateX(-50%);width:62vw;min-width:480px;height:14px;border-radius:8px;background:linear-gradient(180deg,#e8f0f7,#a9bdce);box-shadow:0 6px 14px rgba(31,48,60,0.35), inset 0 -5px 10px rgba(31,48,60,0.4)}
+  canvas#net{position:fixed;inset:0;display:block;pointer-events:none}
+  #stage{position:fixed;inset:0;overflow:hidden}
+  .letter{
+    position:absolute;cursor:grab;user-select:none;-webkit-user-select:none;
+    font-family:'Baloo 2',system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-weight:800;color:#fff;display:flex;align-items:center;justify-content:center;
+    border-radius:18px;box-shadow:0 10px 24px rgba(20,40,60,0.35), inset 0 -6px 0 rgba(0,0,0,0.18), inset 0 4px 0 rgba(255,255,255,0.35);
+    text-shadow:0 3px 0 rgba(0,0,0,0.2);
+    will-change:transform;transform-origin:center bottom;touch-action:none;
+  }
+  .letter.grabbed{cursor:grabbing}
+  #toolbar{position:fixed;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 14px;background:rgba(255,255,255,0.78);border-radius:40px;box-shadow:0 6px 20px rgba(30,60,90,0.25);backdrop-filter:blur(4px);font-size:12px;color:#20303c;z-index:5}
+  #toolbar input{font:inherit;border:none;background:transparent;color:#20303c;font-size:12px;font-weight:700;letter-spacing:1px;width:150px;outline:none;border-bottom:2px dotted #29b6a4;padding:2px 4px}
+  #toolbar .btn{border:none;background:#29b6a4;color:#fff;font:inherit;font-size:11px;font-weight:700;letter-spacing:1px;padding:8px 14px;border-radius:40px;cursor:pointer;transition:transform .18s cubic-bezier(.34,1.56,.64,1),box-shadow .18s,background .18s}
+  #toolbar .btn:hover{transform:translateY(-2px);box-shadow:0 8px 0 rgba(41,182,164,0.25)}
+  #toolbar .btn:active{transform:translateY(0)}
+  #toolbar .btn.warn{background:#ff8f5e}
+  #hint{position:fixed;bottom:22.5vh;left:50%;transform:translateX(-50%);color:#4a5c6a;font-size:11px;letter-spacing:2px;text-transform:uppercase;white-space:nowrap;pointer-events:none;background:rgba(255,255,255,0.35);padding:4px 14px;border-radius:20px}
+  @media (max-width:640px){
+    #grip{width:96vw;min-width:0}
+    #toolbar{width:96vw;flex-wrap:wrap;justify-content:center;gap:8px}
+    #toolbar input{width:100px}
+    #hint{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="clouds"></div>
+<div id="boards"></div>
+<div id="grip"></div>
+<canvas id="net"></canvas>
+<div id="stage"></div>
+<div id="toolbar">
+  <input id="wordInput" value="BOUNCE!" maxlength="9">
+  <button id="goBtn" class="btn">Go</button>
+  <button id="shakeBtn" class="btn">Shake</button>
+  <button id="joltBtn" class="btn warn">Jolt!</button>
+</div>
+<div id="hint">click a letter to fling it &middot; drag to toss &middot; shake for chaos</div>
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const netCv = document.getElementById('net');
+  const nctx = netCv.getContext('2d');
+  const wordInput = document.getElementById('wordInput');
+  const goBtn = document.getElementById('goBtn');
+  const shakeBtn = document.getElementById('shakeBtn');
+  const joltBtn = document.getElementById('joltBtn');
+
+  let W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    netCv.width = W * DPR; netCv.height = H * DPR;
+    netCv.style.width = W + 'px'; netCv.style.height = H + 'px';
+    nctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    NET = new Array(Math.ceil(W / NET_XSTEP) + 2).fill(0);
+    netYbase = H * 0.74;
+  }
+  window.addEventListener('resize', resize);
+
+  const COLORS = ['#ff6b6b','#ffa94d','#ffd43b','#69db7c','#4dabf7','#b197fc','#f783ac','#faa2c1','#63e6be','#ff8787','#74c0fc','#ffc078'];
+  const GRAV = 2400, REST = 0.45;
+  let netYbase = 0, NET = [];
+  const NET_XSTEP = 24;
+
+  function lighten(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    r = Math.min(255, r + 70); g = Math.min(255, g + 70); b = Math.min(255, b + 70);
+    return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+  }
+
+  let letters = [];
+
+  class Letter {
+    constructor(ch, i, n, x) {
+      this.ch = ch;
+      this.w = Math.min(150, W / Math.max(n, 4)) * 1.35;
+      this.h = this.w * 1.1;
+      this.a = this.w; this.b = this.h; // half extents
+      this.x = x; this.y = -60 - i * 14;
+      this.vx = 0; this.vy = 0;
+      this.rot = 0; this.vr = 0;
+      this.sx = 1; this.sy = 1;
+      this.color = COLORS[i % COLORS.length];
+      this.el = null;
+      this.drag = false;
+      this.moved = false;
+    }
+    mount() {
+      const d = document.createElement('div');
+      d.className = 'letter';
+      d.textContent = this.ch;
+      d.style.width = this.w + 'px';
+      d.style.height = this.h + 'px';
+      d.style.background = 'linear-gradient(160deg,' + lighten(this.color) + ',' + this.color + ')';
+      d.style.zIndex = 2 + this.i;
+      stage.appendChild(d);
+      this.el = d;
+    }
+    sync() {
+      this.el.style.left = (this.x - this.w / 2) + 'px';
+      this.el.style.top = (this.y - this.h / 2) + 'px';
+      this.el.style.transform = 'rotate(' + this.rot + 'rad) scale(' + this.sx + ',' + this.sy + ')';
+    }
+    contains(px, py) {
+      return px >= this.x - this.w / 2 - 6 && px <= this.x + this.w / 2 + 6 &&
+             py >= this.y - this.h / 2 - 6 && py <= this.y + this.h / 2 + 6;
+    }
+    update(dt) {
+      if (!this.drag) {
+        this.vy += GRAV * dt;
+        this.x += this.vx * dt; this.y += this.vy * dt;
+        this.rot += this.vr * dt;
+        this.vx *= Math.pow(0.86, dt * 60);
+        this.vy *= Math.pow(0.86, dt * 60);
+        this.vr *= Math.pow(0.4, dt * 60);
+      }
+      // net contact
+      const gx = Math.round(this.x / NET_XSTEP);
+      const bandY = netYbase + (NET[gx] || 0);
+      const bottom = this.y + this.h / 2 * this.sy;
+      if (this.y + this.h / 2 > bandY) {
+        const impact = Math.max(0, -this.vy);
+        this.y = bandY - this.h / 2;
+        if (!this.drag) {
+          this.vy = -impact * REST + (Math.random() - 0.5) * 90;
+          this.vr += (Math.random() - 0.5) * 1.4;
+        } else { this.vy = 0; }
+        if (impact > 700) {
+          this.sy = Math.max(0.55, 1 - impact / 9500);
+          this.sx = Math.min(1.42, 1 + impact / 6500);
+          dust(this.x, bandY, impact);
+          NET[gx] = Math.min(90, (NET[gx] || 0) + Math.min(55, impact / 40));
+        }
+      }
+      // walls
+      if (this.x < this.w / 2) { this.x = this.w / 2; if (!this.drag) this.vx = Math.abs(this.vx) * 0.7; }
+      if (this.x > W - this.w / 2) { this.x = W - this.w / 2; if (!this.drag) this.vx = -Math.abs(this.vx) * 0.7; }
+      // squash recovery
+      this.sx += (1 - this.sx) * 0.2;
+      this.sy += (1 - this.sy) * 0.2;
+      // fell off screen → respawn
+      if (this.y > H + 160) { this.x = Math.random() * W; this.y = -70; this.vy = 0; this.vx = (Math.random() - 0.5) * 240; this.rot = 0; this.vr = 0; }
+      this.sync();
+    }
+    fling(fx, fy) {
+      const dx = fx - this.x, dy = fy - this.y;
+      const len = Math.hypot(dx, dy) || 1;
+      this.vx = dx / len * 720 + (Math.random() - 0.5) * 120;
+      this.vy = dy / len * 720 - 120;
+      this.vr = (Math.random() - 0.5) * 5;
+    }
+    setDrag(on) {
+      this.drag = on;
+      this.el.classList.toggle('grabbed', on);
+      this.el.style.cursor = on ? 'grabbing' : 'grab';
+    }
+  }
+
+  function setupWord(word) {
+    if (!word) word = 'BOUNCE!';
+    word = word.toUpperCase().replace(/[^A-Z0-9!?&.,' ]/g, '').slice(0, 9) || 'BOUNCE!';
+    stage.querySelectorAll('.letter').forEach(el => el.remove());
+    letters = [];
+    const n = word.length;
+    const spacing = Math.min(W / n, 170);
+    const total = spacing * (n - 1);
+    const start = (W - total) / 2;
+    for (let i = 0; i < n; i++) {
+      const l = new Letter(word[i], i, n, start + i * spacing);
+      l.vx = (Math.random() - 0.5) * 140;
+      l.mount();
+      letters.push(l);
+    }
+  }
+  resize();
+  setupWord('BOUNCE!');
+
+  goBtn.addEventListener('click', () => setupWord(wordInput.value));
+  wordInput.addEventListener('keydown', e => { if (e.key === 'Enter') setupWord(wordInput.value); });
+  shakeBtn.addEventListener('click', () => letters.forEach(l => { l.vy = -950; l.vx += (Math.random() - 0.5) * 340; l.vr += (Math.random() - 0.5) * 6; }));
+  joltBtn.addEventListener('click', () => letters.forEach(l => { l.vy = -2200; l.vx += (Math.random() - 0.5) * 560; l.vr += (Math.random() - 0.5) * 10; }));
+
+  // ---- interaction: click = fling, drag = toss ----
+  let active = null, lastP = { x: 0, y: 0 }, downP = null;
+  window.addEventListener('pointerdown', e => {
+    if (e.target.closest('#toolbar')) return;
+    const target = [...letters].reverse().find(l => l.contains(e.clientX, e.clientY));
+    if (target) {
+      active = target;
+      target.setDrag(true);
+      target.x = e.clientX; target.y = e.clientY;
+      target.vx = 0; target.vy = 0; target.vr = 0;
+      lastP = { x: e.clientX, y: e.clientY };
+    }
+    downP = { x: e.clientX, y: e.clientY };
+  });
+  window.addEventListener('pointermove', e => {
+    if (active) {
+      const dx = e.clientX - lastP.x, dy = e.clientY - lastP.y;
+      active.x += dx; active.y += dy;
+      active.vx = dx * 30; active.vy = dy * 30;
+      lastP = { x: e.clientX, y: e.clientY };
+    }
+  });
+  function endDrag(e) {
+    if (active) {
+      const dist = Math.hypot(e.clientX - downP.x, e.clientY - downP.y);
+      if (dist < 7) {
+        active.fling(e.clientX, e.clientY); // pure click
+      } else {
+        active.vx *= 1.6; active.vy *= 1.6; // fling with toss momentum
+      }
+      active.setDrag(false);
+      active = null;
+    }
+  }
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+
+  let dustParts = [];
+  function dust(x, y, amount) {
+    const n = Math.min(16, Math.floor(amount / 800));
+    for (let i = 0; i < n; i++) {
+      dustParts.push({ x: x + (Math.random() - 0.5) * 34, y: y - 4, vx: (Math.random() - 0.5) * 300, vy: -(Math.random() * 240 + 70), life: 1, r: Math.random() * 3 + 1.5 });
+    }
+    if (dustParts.length > 360) dustParts.splice(0, dustParts.length - 360);
+  }
+
+  function updateNet(dt) {
+    for (let i = 0; i < NET.length; i++) {
+      let d = NET[i];
+      d -= d * 3.2 * dt;
+      const left = NET[i - 1] || 0, right = NET[i + 1] || 0;
+      d += ((left + right) / 2 - d) * 14 * dt;
+      if (Math.abs(d) < 0.04) d = 0;
+      NET[i] = d;
+    }
+  }
+
+  function drawNet() {
+    nctx.clearRect(0, 0, W, H);
+    const n = NET.length;
+    nctx.lineWidth = 3;
+    nctx.strokeStyle = '#1c9a88';
+    nctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const x = i * NET_XSTEP, y = netYbase + NET[i];
+      i ? nctx.lineTo(x, y) : nctx.moveTo(x, y);
+    }
+    nctx.stroke();
+    // highlight string
+    nctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    nctx.lineWidth = 1;
+    nctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const x = i * NET_XSTEP, y = netYbase + NET[i] - 4;
+      i ? nctx.lineTo(x, y) : nctx.moveTo(x, y);
+    }
+    nctx.stroke();
+    // mesh diagonals
+    nctx.strokeStyle = 'rgba(23,120,109,0.45)';
+    for (let i = 0; i < n; i += 2) {
+      for (let yy = -8; yy <= 8; yy += 4) {
+        const x = i * NET_XSTEP, y = netYbase + NET[i];
+        nctx.beginPath();
+        nctx.moveTo(x, y + yy);
+        nctx.lineTo(x + 11, y + yy + 5);
+        nctx.stroke();
+      }
+    }
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.033, (now - last) / 1000);
+    last = now;
+    for (const l of letters) l.update(dt);
+    // letter collisions (circle approx)
+    for (let i = 0; i < letters.length; i++) for (let j = i + 1; j < letters.length; j++) {
+      const a = letters[i], b = letters[j];
+      if (a.drag || b.drag) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const rad = (a.w + b.w) * 0.42;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < rad * rad && d2 > 0.01) {
+        const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, over = (rad - d) / 2;
+        a.x -= nx * over; b.x += nx * over;
+        a.y -= ny * over; b.y += ny * over;
+        const rvx = b.vx - a.vx, rvy = b.vy - a.vy, rel = rvx * nx + rvy * ny;
+        if (rel < 0) {
+          const imp = -rel * 0.82;
+          a.vx -= nx * imp; a.vy -= ny * imp;
+          b.vx += nx * imp; b.vy += ny * imp;
+        }
+      }
+    }
+    updateNet(dt);
+    // dust
+    nctx.fillStyle = 'rgba(227,217,192,0.95)';
+    for (const p of dustParts) {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 900 * dt;
+      if (p.y > netYbase + 6) { p.y = netYbase + 6; p.vy = -p.vy * 0.35; p.vx *= 0.7; }
+      p.life -= dt * 1.3;
+      if (p.life > 0) { nctx.globalAlpha = Math.min(1, p.life); nctx.beginPath(); nctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2); nctx.fill(); }
+    }
+    nctx.globalAlpha = 1;
+    dustParts = dustParts.filter(p => p.life > 0);
+    drawNet();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // decorative clouds
+  const clouds = document.getElementById('clouds');
+  for (let i = 0; i < 5; i++) {
+    const c = document.createElement('i');
+    const s = 60 + Math.random() * 110;
+    c.style.width = s + 'px'; c.style.height = s * 0.55 + 'px';
+    c.style.left = Math.random() * 100 + 'vw';
+    c.style.top = (6 + Math.random() * 30) + 'vh';
+    c.style.animation = 'drift ' + (30 + Math.random() * 40) + 's linear infinite';
+    clouds.appendChild(c);
+  }
+  const st = document.createElement('style');
+  st.textContent = '@keyframes drift{from{transform:translateX(-20vw)}to{transform:translateX(120vw)}}';
+  document.head.appendChild(st);
+})();
+</script>
+</body>
+</html>

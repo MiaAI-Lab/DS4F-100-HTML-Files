@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>036 · Topo Terrain</title>
+<style>
+:root{
+  --ink:#4a3b2a; --paper:#efe6d2; --sea:#3b82f6; --peak:#b45309;
+  --line:rgba(74,59,42,.28);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --serif:Georgia,"Times New Roman",serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--mono);overflow:hidden}
+#stage{position:fixed;inset:0;display:block;cursor:crosshair;touch-action:none}
+
+.frame{position:fixed;inset:14px;pointer-events:none;border:1px solid var(--line);z-index:3}
+.frame i{position:absolute;width:10px;height:10px;border:1.5px solid var(--ink)}
+.frame .a{top:-1px;left:-1px;border-right:0;border-bottom:0}
+.frame .b{top:-1px;right:-1px;border-left:0;border-bottom:0}
+.frame .c{bottom:-1px;left:-1px;border-right:0;border-top:0}
+.frame .d{bottom:-1px;right:-1px;border-left:0;border-top:0}
+
+.title{position:fixed;top:26px;left:30px;z-index:4;pointer-events:none}
+.title h1{font-family:var(--serif);font-weight:normal;font-size:clamp(15px,2.1vw,24px);letter-spacing:.06em;color:var(--ink)}
+.title h1 b{font-weight:normal;color:var(--peak)}
+.title p{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:rgba(74,59,42,.62);margin-top:3px}
+
+.compass{position:fixed;top:30px;right:34px;z-index:4;pointer-events:none;text-align:center}
+.compass b{display:block;font-family:var(--serif);font-size:20px;color:var(--ink);line-height:1}
+.compass span{font-size:8px;letter-spacing:.3em;color:rgba(74,59,42,.6)}
+
+#readout{position:fixed;top:26px;right:70px;text-align:right;z-index:4;pointer-events:none;font-size:11px;line-height:1.55;color:rgba(74,59,42,.78)}
+#readout b{color:var(--peak);font-weight:600}
+
+.hud{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;
+  display:flex;flex-wrap:wrap;gap:14px 18px;align-items:center;justify-content:center;
+  background:rgba(239,230,210,.82);border:1px solid var(--line);
+  padding:10px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(74,59,42,.14);
+  backdrop-filter:blur(6px);max-width:min(92vw,860px)}
+.hud .grp{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:rgba(74,59,42,.7)}
+.hud label{white-space:nowrap}
+.hud input[type=range]{width:110px;accent-color:var(--sea);cursor:pointer}
+.hud #sizeR{accent-color:var(--peak)}
+.hud output{min-width:34px;text-align:right;font-size:11px;color:var(--ink)}
+.hud button{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;
+  background:var(--ink);color:var(--paper);border:0;border-radius:6px;padding:8px 14px;cursor:pointer;
+  transition:transform .18s ease, box-shadow .18s ease, background .18s ease}
+.hud button:hover{transform:translateY(-1px);box-shadow:0 4px 10px rgba(74,59,42,.3)}
+.hud button:focus-visible{outline:2px solid var(--peak);outline-offset:2px}
+
+.waterbar{position:fixed;right:30px;bottom:24px;display:flex;align-items:flex-end;gap:6px;z-index:4;pointer-events:none}
+.waterbar .tick{width:5px;background:var(--sea);border-radius:2px 2px 0 0;opacity:.65}
+.waterbar b{writing-mode:vertical-rl;font-size:9px;letter-spacing:.24em;color:#2563eb}
+
+.help{position:fixed;left:30px;bottom:22px;z-index:4;pointer-events:none;font-size:10px;line-height:1.7;color:rgba(74,59,42,.6)}
+.help u{text-decoration:none;border-bottom:1px dotted rgba(74,59,42,.5)}
+@media (max-width:640px){
+  .hud{bottom:10px;gap:8px 14px;padding:9px 12px}
+  .hud input[type=range]{width:88px}
+  .help{display:none}
+  .waterbar{right:18px;bottom:14px}
+}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div class="frame"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i></div>
+
+<div class="title">
+  <h1>TERRA·<b>036</b> — Reshape the Map</h1>
+  <p>Survey Sheet · Chorographic Relief</p>
+</div>
+<div class="compass"><b>&#8679;</b><span>N</span></div>
+<div id="readout">LAT <b>--.--</b>&#176; / LON <b>--.--</b>&#176;<br>ELEV <b>---</b> m &nbsp;·&nbsp; SEA <b id="seaNow">18</b> m</div>
+
+<div class="waterbar" id="waterbar"></div>
+
+<div class="hud">
+  <div class="grp"><label for="seaR">Sea</label>
+    <input type="range" id="seaR" min="4" max="105" value="18" step="1"><output id="seaOut">18</output></div>
+  <div class="grp"><label for="sizeR">Brush</label>
+    <input type="range" id="sizeR" min="6" max="54" value="20" step="1"><output id="sizeOut">20</output></div>
+  <div class="grp"><label for="powR">Raise</label>
+    <input type="range" id="powR" min="4" max="60" value="26" step="1"><output id="powOut">26</output></div>
+  <button id="reset" type="button">Reset Terrain</button>
+</div>
+<div class="help">drag <u>raise mountains</u> &nbsp;·&nbsp; double-click <u>flatten</u> &nbsp;·&nbsp; slider <u>floods the valley</u></div>
+
+<script>
+(function(){
+"use strict";
+const cvs=document.getElementById("stage");
+const ctx=cvs.getContext("2d");
+const MONO='ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+const SERIF='Georgia,"Times New Roman",serif';
+
+/* ---------- sizing ---------- */
+let W=0,H=0,DPR=1;
+function resize(){
+  DPR=Math.min(2,window.devicePixelRatio||1);
+  W=window.innerWidth;H=window.innerHeight;
+  cvs.width=Math.round(W*DPR);cvs.height=Math.round(H*DPR);
+  cvs.style.width=W+"px";cvs.style.height=H+"px";
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  layoutGrid();
+  redrawAll();
+}
+/* ---------- heightfield ---------- */
+const GW=170,GH=110;
+let h=null;         // Float32Array GW*GH
+const OFF=document.createElement("canvas");OFF.width=GW;OFF.height=GH;
+const offc=OFF.getContext("2d");
+const CELL=(field,i,j)=>{ if(i<0)i=0;if(i>=GW)i=GW-1;if(j<0)j=0;if(j>=GH)j=GH-1; return field[j*GW+i]; };
+let CS=1; // screen px per grid cell
+
+function hash2(ix,iy){let n=ix*374761393+iy*668265263;n=(n^(n>>>13))*1274126177;return ((n^(n>>>16))>>>0)/4294967295;}
+function vnoise(x,y){
+  const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy;
+  const u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
+  const a=hash2(ix,iy),b=hash2(ix+1,iy),c=hash2(ix,iy+1),d=hash2(ix+1,iy+1);
+  return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
+}
+function fbm(x,y){
+  let s=0,a=0.55,f=1;
+  for(let o=0;o<4;o++){s+=a*vnoise(x*f,y*f);f*=2.05;a*=0.5;}
+  return s/(0.55+0.275+0.1375+0.06875); // ~0..1
+}
+function makeTerrain(){
+  h=new Float32Array(GW*GH);
+  const peaks=[[0.30,0.42,0.85,0.20],[0.62,0.30,0.70,0.16],[0.78,0.72,0.90,0.24],[0.18,0.78,0.55,0.14],[0.52,0.82,0.40,0.11]];
+  for(let j=0;j<GH;j++)for(let i=0;i<GW;i++){
+    const x=i/(GW-1),y=j/(GH-1);
+    let n=fbm(x*3.1,y*3.1)*0.62+fbm(x*7.0,y*7.0)*0.26+fbm(x*15,y*15)*0.12;
+    n=Math.pow(n,1.25);
+    let mount=0;
+    for(const p of peaks){
+      const dx=x-p[0],dy=y-p[1];
+      const r2=dx*dx/(p[3]*p[3])+dy*dy/(p[3]*p[3]);
+      mount+=p[2]*Math.exp(-r2*3.2);
+    }
+    n+=mount*0.92;
+    // island falloff towards edges so the sea can flood the border
+    const ex=Math.min(1,x*8,Math.min(1,(1-x)*8));
+    const ey=Math.min(1,y*8,Math.min(1,(1-y)*8));
+    n*=Math.min(ex,ey);
+    const v=n*168-6;
+    h[j*GW+i]=Math.max(0.5,Math.min(162,v));
+  }
+}
+/* ---------- sculpting ---------- */
+function stamp(cx,cy,r,amt,smooth){
+  r=Math.max(2,r);
+  const r2=r*r;
+  const copy=new Float32Array(h);
+  for(let j=Math.max(0,Math.floor(cy-r));j<=Math.min(GH-1,Math.ceil(cy+r));j++){
+    for(let i=Math.max(0,Math.floor(cx-r));i<=Math.min(GW-1,Math.ceil(cx+r));i++){
+      const dx=i-cx,dy=j-cy,d2=dx*dx+dy*dy;
+      if(d2>r2)continue;
+      const d=Math.sqrt(d2)/r,f=Math.pow(1-d*d,2);
+      if(smooth){
+        // blend toward local mean for flattening
+        let acc=0,c=0;
+        for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+          if(i+a<0||i+a>=GW||j+b<0||j+b>=GH)continue;
+          acc+=copy[(j+b)*GW+(i+a)];c++;
+        }
+        h[j*GW+i]+=((acc/c)-h[j*GW+i])*0.55*f;
+      }else{
+        h[j*GW+i]=Math.max(0.5,Math.min(162,h[j*GW+i]+amt*f));
+      }
+    }
+  }
+}
+/* ---------- marching squares ---------- */
+function edgePos(level,i,j,e){
+  // e: 0 top,1 right,2 bottom,3 left (returns [x,y] in grid units)
+  const v0=j*GW+i;
+  const tl=h[v0],tr=CELL(h,i+1,j),br=CELL(h,i+1,j+1),bl=CELL(h,i,j+1);
+  let x,y,vA,vB;
+  if(e===0){vA=tl;vB=tr;x=i;y=j;}
+  else if(e===1){vA=tr;vB=br;x=i+1;y=j;}
+  else if(e===2){vA=bl;vB=br;x=i;y=j+1;}
+  else{vA=tl;vB=bl;x=i;y=j;}
+  const t=(vA===vB)?0.5:(level-vA)/(vB-vA);
+  const k=Math.max(0,Math.min(1,t));
+  if(e===0||e===2)return [x+k,y+(e===2?1:0)];
+  return [x+(e===1?1:0),y+k];
+}
+const SEGCASE=[
+  [],[[0,3]],[[0,1]],[[1,3]],
+  [[1,2]],[[0,3],[1,2]],[[0,2]],[[3,2]],
+  [[3,2]],[[0,2]],[[0,1],[3,2]],[[1,2]],
+  [[1,3]],[[0,1]],[[0,3]],[]
+];
+let HKEYBASE;
+function edgeKey(i,j,e){
+  // integer id of the grid edge: T/B are horizontal, R/L vertical
+  if(e===0)return j*(GW-1)+i;
+  if(e===2)return (j+1)*(GW-1)+i;
+  if(e===1)return HKEYBASE + (i+1)*(GH-1)+j;
+  return HKEYBASE + i*(GH-1)+j;
+}
+function segmentize(level){
+  const pos={},segs=[];
+  const add=(i,j,e)=>{
+    const k=edgeKey(i,j,e);
+    if(pos[k]===undefined)pos[k]=edgePos(level,i,j,e);
+    return k;
+  };
+  for(let j=0;j<GH-1;j++)for(let i=0;i<GW-1;i++){
+    const idx=(h[j*GW+i]>level?1:0)|(h[j*GW+i+1]>level?2:0)|
+              (h[(j+1)*GW+i+1]>level?4:0)|(h[(j+1)*GW+i]>level?8:0);
+    const cs=SEGCASE[idx];
+    for(const [a,b] of cs){
+      segs.push([add(i,j,a),add(i,j,b)]);
+    }
+  }
+  return {segs,pos};
+}
+function walkLoops(level){
+  const {segs,pos}=segmentize(level);
+  const adj=new Map();
+  segs.forEach((s,k)=>{for(const id of s){
+    if(!adj.has(id))adj.set(id,[]);
+    adj.get(id).push(k);
+  }});
+  const used=new Uint8Array(segs.length);
+  const loops=[];
+  for(let k=0;k<segs.length;k++){
+    if(used[k])continue;
+    const start=segs[k][0];
+    let cur=k, ep=segs[k][1];
+    const path=[pos[start]];
+    let guard=0,closed=false;
+    while(guard++<segs.length*2){
+      used[cur]=1;
+      path.push(pos[ep]);
+      if(ep===start){closed=true;break;}
+      const cands=adj.get(ep)||[];
+      let nxt=-1;
+      for(const n of cands)if(!used[n]){nxt=n;break;}
+      if(nxt<0)break;
+      cur=nxt;
+      ep=(segs[cur][0]===ep?segs[cur][1]:segs[cur][0]);
+    }
+    if(closed&&path.length>2)loops.push(path);
+  }
+  return {loops,segs,pos};
+}
+function tracePath(ctx,pts){
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0]*CS,pts[0][1]*CS);
+  for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0]*CS,pts[i][1]*CS);
+  ctx.closePath();
+}
+/* ---------- hillshade ---------- */
+function computeShade(){
+  const im=offc.createImageData(GW,GH);
+  const d=im.data;
+  for(let j=0;j<GH;j++)for(let i=0;i<GW;i++){
+    const gx=(CELL(h,i+1,j)-CELL(h,i-1,j));
+    const gy=(CELL(h,i,j+1)-CELL(h,i,j-1));
+    const len=Math.hypot(gx,gy,1.6);
+    const dot=(gx*0.62-gy*0.38+1.6)/len;
+    let sh=0.5+0.5*dot;                 // 0..1 slope light
+    const hn=h[j*GW+i]/162;
+    sh*=0.82+0.18*hn;                   // higher ground a touch brighter
+    const a=Math.max(0.02,Math.min(0.52,0.5-sh*0.55));
+    const p=(j*GW+i)*4;
+    d[p]=74;d[p+1]=59;d[p+2]=42;d[p+3]=Math.round(a*255);
+  }
+  offc.putImageData(im,0,0);
+}
+/* ---------- state ---------- */
+let sea=18, seaTarget=18;
+let brushR=20, power=26;
+let dirty=true, clouds=0;
+let peaksCache=null;
+
+function layoutGrid(){
+  CS=Math.max(3.2,Math.min(W/GW,H/GH));
+}
+function findPeaks(){
+  const list=[];
+  for(let j=4;j<GH-4;j++)for(let i=4;i<GW-4;i++){
+    const v=h[j*GW+i]; if(v<78)continue;
+    let mx=true;
+    for(let a=-6;a<=6&&mx;a++)for(let b=-6;b<=6;b++){
+      if(a===0&&b===0)continue;
+      const ii=i+a,jj=j+b;
+      if(ii<0||ii>=GW||jj<0||jj>=GH){mx=false;break;}
+      if(h[jj*GW+ii]>=v){mx=false;break;}
+    }
+    if(mx)list.push({x:i,y:j,v});
+  }
+  list.sort((a,b)=>b.v-a.v);
+  const names=["DRAKENSBORG","Vale Verde","Old Cairn","Twin Hollow","Ashfurrow","Hollow&nbsp;Mire","Greenloft","Thornweald"];
+  return list.slice(0,Math.min(5,list.length)).map((p,i)=>({...p,name:names[i%names.length]}));
+}
+function redrawAll(){
+  dirty=true;
+}
+/* ---------- render ---------- */
+function render(t){
+  if(dirty){ computeShade(); peaksCache=findPeaks(); dirty=false; }
+  ctx.clearRect(0,0,W,H);
+  ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(OFF,0,0,W,H);
+  if(sea!==seaTarget){ sea+=(seaTarget-sea)*0.02; if(Math.abs(sea-seaTarget)<0.005)sea=seaTarget; redrawAll(); }
+  /* graticule */
+  ctx.strokeStyle="rgba(74,59,42,0.07)";ctx.lineWidth=1;
+  ctx.beginPath();
+  for(let gx=0;gx<W;gx+=Math.round(64*DPR)){ctx.moveTo(gx+0.5,0);ctx.lineTo(gx+0.5,H);}
+  for(let gy=0;gy<H;gy+=Math.round(64*DPR)){ctx.moveTo(0,gy+0.5);ctx.lineTo(W,gy+0.5);}
+  ctx.stroke();
+  /* water */
+  const seaL=walkLoops(sea);
+  ctx.fillStyle="rgba(59,130,246,0.52)";
+  ctx.beginPath();
+  /* bounding rectangle so even a fully-flooded or border-touching sea renders */
+  ctx.rect(0,0,GW*CS,GH*CS);
+  for(const lp of seaL.loops)tracePath(ctx,lp);
+  ctx.fill("evenodd");
+  // depth gradient overlay on water
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,"rgba(255,255,255,0.10)");
+  grad.addColorStop(1,"rgba(30,58,138,0.16)");
+  ctx.fillStyle=grad;
+  ctx.fill("evenodd");
+  // shoreline crest
+  const crest=walkLoops(sea+0.6).loops;
+  ctx.strokeStyle="rgba(147,197,253,0.85)";
+  ctx.lineWidth=1.4;
+  for(const lp of crest)tracePath(ctx,lp);
+  ctx.stroke();
+  /* contours */
+  const low=[4,10,20,30,40,50,60,70,80,90,100,110,120,130,140,150,158];
+  ctx.lineCap="round";
+  for(const lv of low){
+    if(lv>=seaTarget-0.2&&lv<seaTarget+10)continue; // skip flooded levels
+    if(lv>160)break;
+    const S=segmentize(lv);
+    ctx.beginPath();
+    for(const [a,b]of S.segs){
+      ctx.moveTo(S.pos[a][0]*CS,S.pos[a][1]*CS);ctx.lineTo(S.pos[b][0]*CS,S.pos[b][1]*CS);
+    }
+    ctx.strokeStyle= lv%50===0? "rgba(74,59,42,0.92)":"rgba(74,59,42,0.5)";
+    ctx.lineWidth= lv%50===0? 1.6:0.8;
+    ctx.stroke();
+  }
+  /* peak index labels */
+  if(peaksCache){
+    for(const p of peaksCache){
+      const X=p.x*CS,Y=p.y*CS;
+      ctx.fillStyle="rgba(180,83,9,0.95)";
+      ctx.font="10px "+MONO;
+      ctx.textAlign="center";
+      ctx.fillText("▲",X,Y);
+      ctx.font="italic 12px "+SERIF;
+      ctx.fillStyle="rgba(74,59,42,0.92)";
+      ctx.fillText(p.name,X,Y-16);
+      ctx.font="9px "+MONO;
+      ctx.fillStyle="rgba(180,83,9,0.9)";
+      ctx.fillText(Math.round(p.v)+" m",X,Y-5);
+    }
+  }
+  /* cloud shadows */
+  for(let i=0;i<3;i++){
+    const w=0.34+t*0.00002+i*0.47;
+    const x=(W*0.85*(0.25+0.75*((w*1.7+i*0.31)%1)))-130;
+    const y=H*(0.18+0.4*Math.abs(Math.sin(w*2.1+i))) ;
+    const r=Math.min(W,H)*0.16+60*Math.abs(Math.sin(w*1.3+i));
+    const g=ctx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,"rgba(74,59,42,0.11)");
+    g.addColorStop(1,"rgba(74,59,42,0)");
+    ctx.fillStyle=g;
+    ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.fill();
+  }
+  requestAnimationFrame(render);
+}
+/* ---------- input ---------- */
+let drawing=false,pBrush=null;
+function gridPos(e){
+  const r=cvs.getBoundingClientRect();
+  const px=e.clientX-r.left, py=e.clientY-r.top;
+  return [px/CS,py/CS,px,py];
+}
+function updateReadout(x,y){
+  const el=document.getElementById("readout");
+  const lat=(60-(y/CS)/GH*38).toFixed(2), lon=(-16+(x/CS)/GW*24).toFixed(2);
+  const elev=Math.round(CELL(h,Math.round(x/CS),Math.round(y/CS)));
+  el.innerHTML="LAT <b>"+lat+"</b>&#176; / LON <b>"+lon+"</b>&#176;<br>ELEV <b>"+elev+"</b> m &nbsp;·&nbsp; SEA <b>"+Math.round(seaTarget)+"</b> m";
+}
+cvs.addEventListener("pointerdown",e=>{
+  drawing=true;cvs.setPointerCapture(e.pointerId);
+  const [gx,gy]=gridPos(e);
+  pBrush={x:gx,y:gy};
+});
+cvs.addEventListener("pointermove",e=>{
+  const [gx,gy,px,py]=gridPos(e);
+  updateReadout(gx,gy);
+  if(drawing&&pBrush){
+    const d=Math.hypot(gx-pBrush.x,gy-pBrush.y);
+    const steps=Math.max(1,Math.ceil(d/3));
+    for(let s=1;s<=steps;s++){
+      const x=pBrush.x+(gx-pBrush.x)*s/steps,y=pBrush.y+(gy-pBrush.y)*s/steps;
+      stamp(x,y,brushR,power*0.66,false);
+    }
+    pBrush={x:gx,y:gy};redrawAll();
+  }
+});
+cvs.addEventListener("pointerup",()=>{drawing=false;pBrush=null;});
+cvs.addEventListener("dblclick",e=>{
+  const [gx,gy]=gridPos(e);
+  stamp(gx,gy,brushR*1.6,0,true);
+  redrawAll();
+});
+/* sea slider */
+const seaR=document.getElementById("seaR"),seaOut=document.getElementById("seaOut");
+seaR.addEventListener("input",()=>{seaTarget=+seaR.value;seaOut.textContent=seaR.value;});
+const sizeR=document.getElementById("sizeR"),sizeOut=document.getElementById("sizeOut");
+sizeR.addEventListener("input",()=>{brushR=+sizeR.value;sizeOut.textContent=sizeR.value;});
+const powR=document.getElementById("powR"),powOut=document.getElementById("powOut");
+powR.addEventListener("input",()=>{power=+powR.value;powOut.textContent=powR.value;});
+document.getElementById("reset").addEventListener("click",()=>{makeTerrain();redrawAll();});
+/* water legend ticks */
+(function waterTicks(){
+  const wb=document.getElementById("waterbar");wb.innerHTML="";
+  for(let s=10;s<=100;s+=10){
+    const d=document.createElement("div");d.className="tick";
+    d.style.height=(8+Math.round(s/100*46))+"px";
+    if(s===Math.round(seaR.value))d.style.background="#2563eb";
+    const t=document.createElement("b");t.textContent=s+"m";
+    wb.appendChild(d);
+  }
+  seaR.addEventListener("input",waterTicks);
+})();
+/* ---------- boot ---------- */
+HKEYBASE=GH*(GW-1);
+window.addEventListener("resize",resize);
+makeTerrain();
+resize();
+requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+TITLE: Coral Growth — a reef that grows under your pointer
+PROMPT: Build a full-screen underwater scene where clicking plants coral seeds that branch outward through a simulated occupancy field, seeking open space and undulating slowly like real anemone. Light rays filter down from the surface, fish dart between the coral, caustic shimmer plays on the sand. A growth-rate slider, drag-to-scatter sand, and double-click to summon a tropical storm that sways everything hard.
+DESCRIPTION: A living microscope slide of the reef — deep tropical sea gradient from dark abyss to bright surface, with the coral colony slowly claiming the sand floor as you plant it. Calm and organic by default, exciting when a storm hits. Designed as a contemplative growth toy: watch your seed become a thicket. For reef lovers and meditative tinkerers.
+TECHNIQUES: cellular occupancy growth simulation, per-branch sine undulation, tapered coral strokes, screen-blend light rays, sand gradient with speckle, boids-lite fish steering, caustic line shimmer
+INTERACTION: click plants coral, double-click storm, drag disturbs sand, growth slider, storm decay

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ink Water — 051</title>
+<style>
+  :root{
+    --water:#dbe8e4;
+    --ink:#1d2b53;
+    --crimson:#c1121f;
+    --faint:rgba(29,43,83,.55);
+    --ui:#2a3a55;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:var(--water);overflow:hidden}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       font-weight:200;-webkit-font-smoothing:antialiased}
+  canvas#pool{position:fixed;inset:0;width:100vw;height:100dvh;display:block;cursor:crosshair}
+  /* soft vignette over the water so the eye settles center */
+  .vignette{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(120% 100% at 50% 46%,transparent 58%,rgba(29,43,83,.12) 100%)}
+  .bars{position:fixed;top:clamp(12px,3vw,28px);left:clamp(12px,3vw,28px);display:flex;gap:8px;
+    align-items:center}
+  .pill{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;
+    background:rgba(255,255,255,.55);border:1px solid rgba(29,43,83,.18);
+    box-shadow:0 4px 18px rgba(29,43,83,.10);backdrop-filter:blur(6px)}
+  .pill button{border:0;background:transparent;cursor:pointer;font:inherit;font-size:14px;
+    letter-spacing:.4px;color:var(--ui);display:flex;align-items:center;gap:8px;
+    transition:transform .25s cubic-bezier(.2,.9,.3,1.4),opacity .25s}
+  .pill button:hover{transform:translateY(-1px);opacity:.75}
+  .pill button:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:6px}
+  .swatch{width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.7);
+    box-shadow:0 1px 6px rgba(0,0,0,.25);transition:transform .2s}
+  .swatch.ink{background:var(--ink)}
+  .swatch.crimson{background:var(--crimson)}
+  .swatch.dark{background:#16325a}
+  button.on .dot{outline:2px solid var(--ui);outline-offset:3px}
+  .drop{background:var(--ui);color:#eef5f2;border-radius:999px;padding:3px 14px 4px;font-size:13px}
+  .drop:hover{background:#35507a}
+  .spacer{width:1px;height:18px;background:rgba(29,43,83,.2)}
+  .caption{position:fixed;left:50%;transform:translateX(-50%);bottom:clamp(14px,3vw,26px);
+    width:max-content;max-width:92vw;color:rgba(29,43,83,.72);font-weight:200;font-size:clamp(12px,1.5vw,15px);
+    letter-spacing:1.6px;text-align:center;text-transform:uppercase;user-select:none}
+  .caption b{font-weight:300}
+  .hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(1);
+    color:rgba(29,43,83,.5);font-size:clamp(13px,1.6vw,16px);letter-spacing:2.5px;
+    text-transform:uppercase;pointer-events:none;opacity:1;transition:opacity 1.6s ease .4s}
+  .hint.away{opacity:0;transform:translate(-50%,-54%) scale(.98)}
+  .grow{pointer-events:none;position:fixed;inset:0;background:transparent}
+</style>
+</head>
+<body>
+  <canvas id="pool"></canvas>
+  <div class="vignette"></div>
+  <nav class="bars">
+    <div class="pill" role="group" aria-label="ink palette">
+      <button id="inkIndigo" class="on" aria-label="indigo ink"><span class="dot"></span><span class="swatch ink sw"></span><span>Indigo</span></button>
+      <button id="inkCrimson" aria-label="crimson ink"><span class="swatch crimson sw"></span><span>Crimson</span></button>
+      <span class="spacer"></span>
+      <button id="dropBtn" class="drop" aria-label="drop a drop">Drop</button>
+    </div>
+  </nav>
+  <div class="caption"><b>Ink Water</b> — a fluid study · drag to write ink · <span id="mode">drops</span></div>
+  <div class="hint">tap the water — a drop of ink</div>
+  <div class="grow"></div>
+  <script>
+  (function(){
+    "use strict";
+    var cv=document.getElementById('pool');
+    var ctx=cv.getContext('2d');
+    var W=0,H=0,DPR=1;
+    var WATER=[219,232,228];
+
+    function fit(){
+      W=window.innerWidth; H=window.innerHeight;
+      DPR=Math.min(window.devicePixelRatio||1,2);
+      var pw=Math.round(W*DPR),ph=Math.round(H*DPR);
+      if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
+      ctx.setTransform(DPR,0,0,DPR,0,0);
+      ctx.fillStyle='rgb('+WATER.join(',')+')';
+      ctx.fillRect(0,0,W,H);
+    }
+    window.addEventListener('resize',fit);
+    window.addEventListener('orientationchange',function(){setTimeout(fit,60)});
+
+    /* ---- pseudo value noise with 2 octaves ---- */
+    function hash2(x,y){var s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s);}
+    function smooth(t){return t*t*(3-2*t);}
+    function vnoise(x,y){
+      var xi=Math.floor(x),yi=Math.floor(y);
+      var xf=x-xi,yf=y-yi;
+      var u=smooth(xf),v=smooth(yf);
+      var a=hash2(xi,yi),b=hash2(xi+1,yi),c=hash2(xi,yi+1),d=hash2(xi+1,yi+1);
+      return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
+    }
+    function oct(x,y){return vnoise(x,y)*0.6+vnoise(x*2.3+17,y*2.3-9)*0.4;}
+    function curl(x,y){
+      var e=2.5;
+      var dx=(oct(x+e,y)-oct(x-e,y))/(2*e);
+      var dy=(oct(x,y+e)-oct(x,y-e))/(2*e);
+      return {x:dy,y:-dx};
+    }
+
+    /* ---- ink particles ---- */
+    var MAX=950;
+    var ps=[];
+    var palette=[[29,43,83],[193,18,31]];
+    var INK=0;
+
+    function makeParticle(x,y,rndness){
+      var ang=Math.random()*Math.PI*2;
+      var rad=Math.pow(Math.random(),1.6)*(rndness?38:6);
+      var sp=0.3+Math.random()*1.5;
+      var c=palette[INK];
+      var life=18+Math.random()*24;
+      return {x:x+Math.cos(ang)*rad, y:y+Math.sin(ang)*rad,
+              vx:Math.cos(ang)*rad*0.03+Math.cos(ang)*sp,
+              vy:Math.sin(ang)*rad*0.03+Math.sin(ang)*sp,
+              age:0,life:life,r:0.6+Math.random()*1.1,
+              alpha:0.10+Math.random()*0.16,
+              turb:1,color:c};
+    }
+
+    function splash(x,y,n,dist){
+      for(var i=0;i<n;i++){
+        if(ps.length>=MAX)ps.shift();
+        ps.push(makeParticle(x,y,dist));
+      }
+    }
+    var lastPos=null;
+    function strokeMove(x,y){
+      if(!lastPos){splash(x,y,6,false);lastPos={x:x,y:y};return;}
+      var dx=x-lastPos.x,dy=y-lastPos.y,dist=Math.sqrt(dx*dx+dy*dy);
+      if(dist>4){splash(x,y,Math.max(1,Math.round(dist/6)),false);lastPos={x:x,y:y};}
+    }
+
+    cv.addEventListener('pointerdown',function(e){
+      e.preventDefault();
+      splash(e.clientX,e.clientY,150,true);
+      cv.setPointerCapture(e.pointerId);
+    });
+    cv.addEventListener('pointermove',function(e){
+      if(e.buttons&1) strokeMove(e.clientX,e.clientY); else lastPos=null;
+    });
+    cv.addEventListener('pointerup',function(){lastPos=null;});
+    cv.addEventListener('pointercancel',function(){lastPos=null;});
+
+    document.getElementById('inkIndigo').addEventListener('click',function(e){
+      e.stopPropagation();INK=0;refreshSwatches();
+    });
+    document.getElementById('inkCrimson').addEventListener('click',function(e){
+      e.stopPropagation();INK=1;refreshSwatches();
+    });
+    document.getElementById('dropBtn').addEventListener('click',function(e){
+      e.stopPropagation();splash(W*0.5,H*0.42,160,true);
+    });
+    function refreshSwatches(){
+      var on=INK===0?'inkIndigo':'inkCrimson';
+      var el=document.getElementById(on);
+      document.querySelectorAll('.pill button').forEach(function(b){b.classList.remove('on')});
+      el.classList.add('on');
+    }
+    window.addEventListener('keydown',function(e){
+      if(e.code==='Space'){e.preventDefault();
+        ctx.fillStyle='rgb('+WATER.join(',')+')';ctx.fillRect(0,0,W,H);ps.length=0;
+      }
+    });
+
+    var hint=document.querySelector('.hint');
+    setTimeout(function(){hint.classList.add('away')},2000);
+    var first=setTimeout(function(){splash(W*0.5+ (Math.random()*80-40), H*0.34, 120, true)},600);
+
+    /* ---- frame loop ---- */
+    var last=performance.now();
+    var calmT=0;
+    function frame(now){
+      var dt=Math.min(0.05,(now-last)/1000);last=now;
+      calmT+=dt;
+      /* trail fade: translucent water wash keeps old ink ghosting */
+      ctx.fillStyle='rgba(219,232,228,0.10)';
+      ctx.fillRect(0,0,W,H);
+
+      var n=ps.length;
+      for(var i=0;i<n;i++){
+        var p=ps[i];
+        p.age+=dt;
+        if(p.age>p.life||p.x<-40||p.x>W+40||p.y<-40||p.y>H+40){ps.splice(i,1);i--;n--;continue;}
+        var t=p.age/p.life;
+        var settle=0.25+0.75*Math.exp(-calmT*0.07);   /* whole scene calms over ~30s */
+        var c=curl(p.x*0.02,p.y*0.02);
+        var amp=16*settle*p.turb;
+        /* accumulated history makes tendrils: add curl to velocity */
+        p.vx+=c.x*amp*dt; p.vy+=c.y*amp*dt;
+        p.vx+=(Math.random()-0.5)*0.5*settle*p.turb*dt;
+        p.vy+=(Math.random()-0.5)*0.5*settle*p.turb*dt;
+        p.vx*=Math.pow(0.35,dt); p.vy*=Math.pow(0.35,dt); /* viscosity ~ settle */
+        p.x+=p.vx*60*dt; p.y+=p.vy*60*dt;
+
+        var a=p.alpha*(1-t)*(1-t);          /* denser now, lighter fringe over life */
+        var r=p.r*(1+ t*2.2);                /* feather out as it ages */
+        var g=8+r*2;
+        var grd=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,g);
+        grd.addColorStop(0,'rgba('+p.color[0]+','+p.color[1]+','+p.color[2]+','+a+')');
+        grd.addColorStop(1,'rgba('+p.color[0]+','+p.color[1]+','+p.color[2]+',0)');
+        ctx.fillStyle=grd;
+        ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fill();
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>

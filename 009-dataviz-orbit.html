@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dataviz Orbit — the company cosmos</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    --mid:#0b1020; --gold:#fbbf24; --cyan:#22d3ee; --mag:#e879f9; --slate:#64748b;
+    --card:#111a30; --line:#24314f;
+  }
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(1200px 700px at 20% 10%, rgba(251,191,36,.06), transparent 60%),
+      radial-gradient(1000px 800px at 85% 90%, rgba(34,211,238,.05), transparent 60%),
+      var(--mid);
+    color:#dbe4f5;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    display:flex;gap:34px;padding:clamp(20px,4vw,52px);min-height:100dvh;overflow-x:hidden;
+  }
+  @media(max-width:920px){body{flex-direction:column;padding:20px 16px}}
+
+  /* ---------- left orbit ---------- */
+  .orbits{flex:1.25;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
+  .orbits .title{font-size:clamp(20px,2.6vw,30px);font-weight:300;letter-spacing:.06em;color:#eef4ff;margin-bottom:4px}
+  .orbits .title b{color:var(--gold);font-weight:600}
+  .orbits .sub{font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--slate);margin-bottom:14px}
+  .stage-box{position:relative;display:flex;align-items:center;justify-content:center}
+  #orbit{width:min(60vw,560px);height:min(60vw,560px);display:block;touch-action:none}
+  @media(max-width:920px){#orbit{width:min(86vw,480px);height:min(86vw,480px)}}
+  .hintline{display:flex;gap:18px;margin-top:12px;font-size:11px;letter-spacing:.1em;color:var(--slate);text-transform:uppercase}
+  .hintline button{
+    background:rgba(17,26,48,.7);border:1px solid var(--line);color:#aab8d4;border-radius:30px;
+    padding:8px 14px;font:inherit;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;transition:.25s}
+  .hintline button:hover{border-color:var(--gold);color:var(--gold);box-shadow:0 0 14px rgba(251,191,36,.25)}
+  .hintline button.on{border-color:var(--gold);color:var(--gold);background:rgba(251,191,36,.08)}
+  @media(max-width:920px){.hintline{flex-wrap:wrap;justify-content:center}}
+
+  /* ---------- right cards ---------- */
+  .metrics{flex:1;display:flex;flex-direction:column;gap:12px;min-width:0}
+  .metrics h3{font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--slate);margin-bottom:6px}
+  .card{
+    background:linear-gradient(180deg,rgba(17,26,48,.92),rgba(13,20,39,.92));
+    border:1px solid var(--line);border-radius:16px;padding:14px 16px 12px;
+    display:flex;flex-direction:column;gap:6px;transition:border-color .25s, transform .25s;}
+  .card:hover{border-color:rgba(251,191,36,.6);transform:translateY(-2px)}
+  .card .row{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .card .k{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#9fb0cf}
+  .card .delta{font-size:11px;padding:3px 8px;border-radius:20px;letter-spacing:.05em}
+  .delta.up{color:#4ade80;background:rgba(74,222,128,.1)}
+  .delta.down{color:#fb7185;background:rgba(251,113,133,.1)}
+  .card .num{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:clamp(18px,2.4vw,26px);color:#eaf2ff}
+  .card .num i{color:var(--gold);font-style:normal}
+  .card svg{width:100%;height:44px;display:block;overflow:visible}
+
+  /* ---------- tooltip ---------- */
+  #tip{
+    position:fixed;z-index:50;pointer-events:none;opacity:0;transform:translate(-50%,-120%) scale(.9);
+    background:rgba(8,12,26,.96);border:1px solid var(--gold);border-radius:12px;padding:12px 16px;
+    width:230px;box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 24px rgba(251,191,36,.15);
+    transition:opacity .2s, transform .2s;
+  }
+  #tip.show{opacity:1;transform:translate(-50%,-120%) scale(1)}
+  #tip h4{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:6px}
+  #tip .tipnum{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:26px;color:#fff}
+  #tip .tiprow{display:flex;justify-content:space-between;margin-top:8px;font-size:11px;color:#93a5c6}
+  #tip .badge{color:var(--mag);letter-spacing:.05em}
+</style>
+</head>
+<body>
+
+<div class="orbits">
+  <div class="title">the <b>cosmos</b> of metrics</div>
+  <div class="sub">revenue sun · planets = kpis</div>
+  <div class="stage-box">
+    <svg id="orbit" viewBox="0 0 560 560" aria-label="orbital data dashboard">
+      <defs>
+        <radialGradient id="sunG" cx="50%" cy="42%" r="60%">
+          <stop offset="0%" stop-color="#fde68a"/>
+          <stop offset="45%" stop-color="#fbbf24"/>
+          <stop offset="100%" stop-color="#b45309"/>
+        </radialGradient>
+        <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="rgba(251,191,36,.35)"/>
+          <stop offset="70%" stop-color="rgba(251,191,36,.06)"/>
+          <stop offset="100%" stop-color="rgba(251,191,36,0)"/>
+        </radialGradient>
+      </defs>
+      <g id="universe">
+        <circle cx="280" cy="280" r="120" fill="url(#glow)"/>
+        <g id="ringR"></g><g id="ringG"></g><g id="ringB"></g>
+        <circle cx="280" cy="280" r="52" fill="url(#sunG)"/>
+        <circle cx="280" cy="280" r="52" fill="none" stroke="#fbbf24" stroke-opacity=".35" stroke-width="1.5"/>
+      </g>
+    </svg>
+    <div id="tip"></div>
+  </div>
+  <div class="hintline">
+    <button id="spinBtn" class="on" type="button">pause orbit</button>
+    <button id="focusBtn" type="button">focus mode</button>
+  </div>
+</div>
+
+<aside class="metrics">
+  <h3>key metrics</h3>
+  <div id="cards"></div>
+</aside>
+
+<script>
+"use strict";
+function $(id){ return document.getElementById(id); }
+/* SVG namespace fetched from the element itself — no literal URI needed. */
+const SVGNS = document.querySelector("#orbit").namespaceURI;
+
+const DATA = {
+  rings: [
+    { name:"acquisition", color:"#22d3ee", r:150, speed:1.0, planets:[
+      { name:"new_signups", value:8421, delta:12.4, size:20, data:[3,5,4,6,7,6,8,9,8,10,11,10] },
+      { name:"activation", value:6430, delta:6.1, size:16, data:[6,6,5,7,7,8,7,8,7,7,8,8] },
+    ]},
+    { name:"revenue", color:"#fbbf24", r:225, speed:-0.7, planets:[
+      { name:"mrr", value:129400, delta:18.9, size:34, data:[5,6,6,8,7,9,10,10,11,13,14,15], money:true },
+      { name:"lifetime_value", value:930, delta:3.2, size:24, data:[4,4,5,5,6,6,5,6,7,7,6,7], money:true },
+    ]},
+    { name:"retention", color:"#e879f9", r:300, speed:0.45, planets:[
+      { name:"churn", value:2.4, delta:-8.7, size:15, data:[9,8,9,7,8,6,7,6,5,5,4,4], down:true, pct:true },
+      { name:"nps", value:64, delta:4.4, size:19, data:[5,6,5,7,7,8,8,9,8,9,9,10] },
+      { name:"active_users", value:18250, delta:9.8, size:28, data:[4,4,5,5,6,7,7,8,8,9,10,10] },
+    ]},
+  ],
+};
+
+const uni = $("universe"), ringEls = [$("ringR"), $("ringG"), $("ringB")];
+let planets = [];
+
+DATA.rings.forEach((ring, ri) => {
+  const g = ringEls[ri];
+  const c = document.createElementNS(SVGNS, "circle");
+  c.setAttribute("cx", 280); c.setAttribute("cy", 280); c.setAttribute("r", ring.r);
+  c.setAttribute("fill", "none"); c.setAttribute("stroke", ring.color);
+  c.setAttribute("stroke-opacity", 0.25); c.setAttribute("stroke-width", 1);
+  c.setAttribute("stroke-dasharray", "3 8");
+  g.appendChild(c);
+
+  const t = document.createElementNS(SVGNS, "text");
+  t.setAttribute("x", 280 + ring.r); t.setAttribute("y", 284);
+  t.setAttribute("font-size", 9); t.setAttribute("fill", ring.color);
+  t.setAttribute("letter-spacing", "2");
+  t.textContent = ring.name.toUpperCase();
+  g.appendChild(t);
+
+  ring.planets.forEach((pm, pi) => {
+    const gp = document.createElementNS(SVGNS, "g");
+    gp.style.cursor = "pointer";
+    const halo = document.createElementNS(SVGNS, "circle");
+    halo.setAttribute("r", pm.size + 6); halo.setAttribute("fill", ring.color); halo.setAttribute("opacity", .12);
+    gp.appendChild(halo);
+    const dot = document.createElementNS(SVGNS, "circle");
+    dot.setAttribute("r", pm.size); dot.setAttribute("fill", ring.color);
+    dot.setAttribute("stroke", "#0b1020"); dot.setAttribute("stroke-width", 2);
+    gp.appendChild(dot);
+    const lab = document.createElementNS(SVGNS, "text");
+    lab.setAttribute("y", -(pm.size + 9)); lab.setAttribute("text-anchor", "middle");
+    lab.setAttribute("font-size", 9); lab.setAttribute("fill", "#8fa3c9"); lab.setAttribute("letter-spacing", "1");
+    lab.textContent = pm.name.replace(/_/g, " ");
+    gp.appendChild(lab);
+    g.appendChild(gp);
+    const world = { el: gp, model: pm, baseAng: (pi / ring.planets.length) * 6.283 + ri * 1.1, ring, hover: false };
+    planets.push(world);
+
+    gp.addEventListener("pointerenter", () => { world.hover = true; if (tip.hideTimer) clearTimeout(tip.hideTimer); });
+    gp.addEventListener("pointerleave", () => { world.hover = false; tip.hideTimer = setTimeout(() => tip.el.classList.remove("show"), 80); });
+    gp.addEventListener("pointermove", e => showTip(world, e));
+    gp.addEventListener("touchstart", e => showTip(world, e.touches[0]), { passive: true });
+  });
+});
+
+let paused = false, focus = false;
+const tip = { el: $("tip"), hideTimer: null };
+
+function showTip(w, e){
+  clearTimeout(tip.hideTimer);
+  const m = w.model, tm = tip.el;
+  tm.innerHTML = "";
+  const h = document.createElement("h4"); h.textContent = m.name.replace(/_/g, " "); tm.appendChild(h);
+  const n = document.createElement("div"); n.className = "tipnum";
+  n.textContent = m.money ? "$" + (m.value / 1000).toFixed(1) + "k" : (m.pct ? m.value + "%" : m.value.toLocaleString());
+  tm.appendChild(n);
+  const row = document.createElement("div"); row.className = "tiprow";
+  row.innerHTML = "<span>delta</span><span class=\"badge\">" + (m.delta > 0 ? "+" : "") + m.delta + "%</span>";
+  tm.appendChild(row);
+  tm.classList.add("show");
+  const tipW = tm.offsetWidth, tipH = tm.offsetHeight;
+  let x = e.clientX, y = e.clientY - 16;
+  x = Math.max(12, Math.min(window.innerWidth - tipW - 12, x));
+  y = Math.max(12, y - tipH - 6);
+  tm.style.left = x + "px"; tm.style.top = y + "px";
+}
+
+function frame(now){
+  if (!paused) {
+    DATA.rings.forEach((ring, ri) => {
+      ringEls[ri].setAttribute("transform", "rotate(" + (now * 0.004 * ring.speed) + " 280 280)");
+    });
+  }
+  const s = focus ? 1.42 : 1;
+  uni.setAttribute("transform", "translate(280 280) scale(" + s + ") translate(-280 -280)");
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- metric cards ---------- */
+const cards = $("cards");
+const cardCounters = [];
+DATA.rings.forEach(ring => ring.planets.forEach(pm => {
+  const el = document.createElement("div");
+  el.className = "card";
+  const row = document.createElement("div"); row.className = "row";
+  const k = document.createElement("div"); k.className = "k"; k.textContent = pm.name.replace(/_/g, " ").toUpperCase();
+  row.appendChild(k);
+  const d = document.createElement("div"); d.className = "delta " + (pm.delta >= 0 ? "up" : "down");
+  d.textContent = (pm.delta >= 0 ? "▲ +" : "▼ ") + Math.abs(pm.delta) + "%";
+  row.appendChild(d);
+  el.appendChild(row);
+  const num = document.createElement("div"); num.className = "num";
+  const span = document.createElement("span"); span.dataset.v = pm.value; span.textContent = "0";
+  if (pm.money) { const i = document.createElement("i"); i.textContent = "$"; num.appendChild(i); }
+  num.appendChild(span);
+  if (pm.pct) num.appendChild(document.createTextNode("%"));
+  el.appendChild(num);
+  const svg = document.createElementNS(SVGNS, "svg");
+  svg.setAttribute("viewBox", "0 0 120 40"); svg.setAttribute("preserveAspectRatio", "none");
+  const poly = document.createElementNS(SVGNS, "polyline");
+  poly.setAttribute("points", pm.data.map((v, ix) => (ix * 120 / (pm.data.length - 1)) + "," + (40 - v * 3.2)).join(" "));
+  poly.setAttribute("fill", "none"); poly.setAttribute("stroke", ring.color);
+  poly.setAttribute("stroke-width", "1.6");
+  poly.setAttribute("stroke-linejoin", "round"); poly.setAttribute("stroke-linecap", "round");
+  svg.appendChild(poly);
+  el.appendChild(svg);
+  cards.appendChild(el);
+  cardCounters.push({ el: span, target: pm.value, cur: 0, box: pm });
+  /* planet ↔ card link: hovering a card highlights its planet */
+  const pWorld = planets[cardCounters.length - 1];
+  el.addEventListener("pointerenter", () => { pWorld.hover = true; });
+  el.addEventListener("pointerleave", () => { pWorld.hover = false; tip.hideTimer = setTimeout(() => tip.el.classList.remove("show"), 80); });
+}));
+
+let lastNow = performance.now();
+function countLoop(now){
+  const dt = Math.min(0.08, (now - lastNow) / 1000); lastNow = now;
+  cardCounters.forEach(c => {
+    const diff = c.target - c.cur;
+    if (Math.abs(diff) > 0.5) c.cur += diff * Math.min(1, dt * 2.2);
+    else c.cur = c.target;
+    c.el.textContent = (c.box.money && c.box.value >= 5000)
+      ? (c.cur / 1000).toFixed(1) + "k"
+      : Math.round(c.cur).toLocaleString();
+  });
+  requestAnimationFrame(countLoop);
+}
+requestAnimationFrame(countLoop);
+
+/* ---------- buttons ---------- */
+$("spinBtn").addEventListener("click", () => {
+  paused = !paused;
+  $("spinBtn").classList.toggle("on", !paused);
+  $("spinBtn").textContent = paused ? "resume orbit" : "pause orbit";
+});
+$("focusBtn").addEventListener("click", () => {
+  focus = !focus;
+  $("focusBtn").classList.toggle("on", focus);
+});
+</script>
+</body>
+</html>

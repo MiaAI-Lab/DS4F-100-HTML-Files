@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cursor ripple 050</title>
+<style>
+  :root{
+    --deep:#1f6f5a;
+    --teal:#7ec8a8;
+    --lotus:#f3a4b3;
+    --pebble:#8f9aa0;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:#0c3d31;
+    min-height:100dvh;
+    overflow:hidden;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    cursor:crosshair;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  #pond{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+  .hud{
+    position:fixed;left:clamp(16px,2.5vw,30px);bottom:clamp(16px,3vh,26px);
+    z-index:5;pointer-events:none;
+    font-weight:200;letter-spacing:.28em;text-transform:uppercase;
+    color:#eaf6f0;font-size:clamp(10px,1.2vw,12px);
+    text-shadow:0 1px 10px rgba(0,0,0,0.4);
+  }
+  .hud b{font-weight:500}
+  .caption{
+    position:fixed;right:clamp(16px,2.5vw,30px);bottom:clamp(16px,3vh,26px);
+    z-index:5;pointer-events:none;text-align:right;
+    font-weight:200;letter-spacing:.2em;color:rgba(234,246,240,0.75);
+    font-size:clamp(9px,1.1vw,11px);text-shadow:0 1px 8px rgba(0,0,0,0.4);
+  }
+  .calm-tag{
+    position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);
+    z-index:5;pointer-events:none;
+    font-weight:200;letter-spacing:.5em;text-transform:uppercase;
+    color:rgba(240,255,248,0.9);font-size:clamp(14px,2.4vw,22px);
+    opacity:0;transition:opacity .8s ease;text-shadow:0 0 30px rgba(0,0,0,0.3);
+  }
+  .calm-tag.show{opacity:1}
+</style>
+</head>
+<body>
+  <canvas id="pond"></canvas>
+  <div class="calm-tag" id="calm">the water stills</div>
+  <div class="hud">koi pond · <b id="zen">0</b> stones</div>
+  <div class="caption">drag to ripple · click to drop a stone<br>hold to still the surface · double-click for a lotus</div>
+</body>
+
+<script>
+(function(){
+  "use strict";
+  var cv=document.getElementById("pond"),ctx=cv.getContext("2d",{willReadFrequently:true});
+  var zenEl=document.getElementById("zen");
+  var calmTag=document.getElementById("calm");
+
+  var W=0,H=0,DPR=1;
+  var gw=0,gh=0;                 // simulation grid
+  var prev,cur;                  // height buffers
+  var tex=document.createElement("canvas");var tctx=tex.getContext("2d");
+  var ctxv=document.createElement("canvas");var vctx=ctxv.getContext("2d",{willReadFrequently:true});
+  var leaves=[];
+  var calm=false;
+
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=Math.round(window.innerWidth*DPR);
+    H=Math.round(window.innerHeight*DPR);
+    cv.width=W;cv.height=H;
+    gw=Math.max(80,Math.round(window.innerWidth/7));
+    gh=Math.max(60,Math.round(window.innerHeight/7));
+    prev=new Float32Array(gw*gh);
+    cur=new Float32Array(gw*gh);
+    tex.width=gw;tex.height=gh;
+    ctxv.width=gw;ctxv.height=gh;
+    paintTexture();
+    if(leaves.length===0){seedLeaves();}
+  }
+  window.addEventListener("resize",resize);
+
+  /* ---------- pond floor texture ---------- */
+  function paintTexture(){
+    var g=tctx.createLinearGradient(0,0,0,gh);
+    g.addColorStop(0,"#7ec8a8");
+    g.addColorStop(0.55,"#3f9477");
+    g.addColorStop(1,"#12493a");
+    tctx.fillStyle=g;tctx.fillRect(0,0,gw,gh);
+    // soft depth blotches
+    for(var i=0;i<90;i++){
+      var x=Math.random()*gw,y=Math.random()*gh,r=4+Math.random()*26;
+      var rg=tctx.createRadialGradient(x,y,0,x,y,r);
+      var light=Math.random()<0.5;
+      rg.addColorStop(0,light?"rgba(255,255,255,0.05)":"rgba(0,0,0,0.10)");
+      rg.addColorStop(1,"rgba(0,0,0,0)");
+      tctx.fillStyle=rg;
+      tctx.beginPath();tctx.arc(x,y,r,0,6.283);tctx.fill();
+    }
+    // pebbles settled on the floor
+    var pc=Math.max(26,Math.round(gw*gh/900));
+    for(var j=0;j<pc;j++){
+      var px=Math.random()*gw,py=gh*(0.55+Math.random()*0.45);
+      var pw=2+Math.random()*5,ph=pw*(0.7+Math.random()*0.5);
+      var ang=Math.random()*6.28;
+      tctx.save();tctx.translate(px,py);tctx.rotate(ang);
+      tctx.fillStyle="rgba(96,108,116,0.85)";
+      tctx.beginPath();tctx.ellipse(0,0,pw,ph,0,0,6.283);tctx.fill();
+      tctx.fillStyle="rgba(255,255,255,0.18)";
+      tctx.beginPath();tctx.ellipse(-pw*0.25,-ph*0.2,pw*0.4,ph*0.35,0,0,6.283);tctx.fill();
+      tctx.restore();
+    }
+  }
+
+  /* ---------- lily leaves ---------- */
+  function seedLeaves(){
+    leaves=[];
+    var n=window.innerWidth<640?7:13;
+    for(var i=0;i<n;i++){
+      leaves.push({
+        x:0.08+Math.random()*0.84,y:0.07+Math.random()*0.86,
+        r:(7+Math.random()*10)*(window.innerWidth<640?0.75:1),
+        rot:Math.random()*6.28,vr:(Math.random()*2-1)*0.02,
+        hue:Math.random(),lotus:Math.random()<0.22,bloom:0,bloomV:0
+      });
+    }
+  }
+
+  function drop(grid,gx,gy,force,r){
+    var rr=Math.max(1,Math.round(r));
+    for(var dy=-rr;dy<=rr;dy++){
+      for(var dx=-rr;dx<=rr;dx++){
+        var d2=dx*dx+dy*dy;
+        if(d2>rr*rr)continue;
+        var x=gx+dx,y=gy+dy;
+        if(x<0||y<0||x>=gw||y>=gh)continue;
+        var fall=1-d2/(rr*rr);
+        cur[y*gw+x]+=force*Math.sin(fall*Math.PI);
+      }
+    }
+  }
+
+  /* ---------- wave step ---------- */
+  function step(){
+    var damping=0.985;
+    for(var y=1;y<gh-1;y++){
+      var row=y*gw;
+      for(var x=1;x<gw-1;x++){
+        var i=row+x;
+        cur[i]=((prev[i-1]+prev[i+1]+prev[i-gw]+prev[i+gw])*0.5-cur[i])*damping;
+      }
+    }
+    var t=prev;prev=cur;cur=t;
+  }
+
+  /* ---------- render water via displaced texture ---------- */
+  function render(){
+    var vd=vctx.createImageData(gw,gh);
+    var td=tctx.getImageData(0,0,gw,gh).data;
+    var d=vd.data;
+    var k=5.0,shade=34;
+    for(var y=1;y<gh-1;y++){
+      var row=y*gw;
+      for(var x=1;x<gw-1;x++){
+        var i=row+x;
+        var h=cur[i];
+        var xo=cur[i+1]-cur[i-1];
+        var yo=cur[i+gw]-cur[i-gw];
+        var sx=x+xo*k, sy=y+yo*k;
+        if(sx<1)sx=1;if(sx>gw-2)sx=gw-2;
+        if(sy<1)sy=1;if(sy>gh-2)sy=gh-2;
+        var si=(sy|0)*gw+(sx|0),ti=si*4;
+        var b=255+h*shade;
+        var o=i*4;
+        d[o]=td[ti]*b/255;d[o+1]=td[ti+1]*b/255;d[o+2]=td[ti+2]*b/255;d[o+3]=255;
+      }
+    }
+    vctx.putImageData(vd,0,0);
+    ctx.imageSmoothingEnabled=true;
+    ctx.drawImage(ctxv,0,0,W,H);
+  }
+
+  /* ---------- lilies + lotuses + glow ---------- */
+  function drawLilies(t){
+    for(var i=0;i<leaves.length;i++){
+      var L=leaves[i];
+      var gx=L.x*gw,gy=L.y*gh;
+      var h=cur[(gy|0)*gw+(gx|0)];
+      var slope=cur[(gy|0)*gw+Math.min(gw-1,(gx|0)+1)]-cur[(gy|0)*gw+Math.max(0,(gx|0)-1)];
+      L.rot+=L.vr+h*0.004;
+      var bob=h*3.2;
+      var y=H*L.y+bob, x=W*L.x;
+      var r=L.r*DPR*(0.85+0.15*Math.sin(t*0.7+i*1.7));
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.rotate(L.rot-slope*0.5);
+      // leaf shadow & body
+      ctx.fillStyle="rgba(10,40,32,0.35)";
+      ctx.beginPath();ctx.ellipse(2,3,r,r*0.62,0,0,6.283);ctx.fill();
+      ctx.fillStyle="rgba(38,98,70,0.92)";
+      ctx.beginPath();ctx.ellipse(0,0,r,r*0.62,0,0,6.283);ctx.fill();
+      // notch
+      ctx.fillStyle="rgba(28,80,58,0.9)";
+      ctx.beginPath();ctx.moveTo(-r*0.15,0);ctx.lineTo(r*0.7,-r*0.12);ctx.lineTo(r*0.4,0);ctx.lineTo(r*0.7,r*0.12);ctx.closePath();ctx.fill();
+      // veins
+      ctx.strokeStyle="rgba(200,255,230,0.22)";ctx.lineWidth=Math.max(1,DPR*0.7);
+      for(var v=0;v<4;v++){
+        var a=-0.8+v*0.5;
+        ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(a)*r*0.9,Math.sin(a)*r*0.55);ctx.stroke();
+      }
+      // lotus
+      if(L.lotus){
+        if(L.bloom<1)L.bloom=Math.min(1,L.bloom+0.008);
+        var b=L.bloom;
+        for(var p=0;p<6;p++){
+          var pa=(p/6)*Math.PI*2+L.rot*0.4;
+          ctx.fillStyle="rgba(243,164,179,"+(0.85*b)+")";
+          ctx.beginPath();
+          ctx.ellipse(0,0,r*0.5*b,r*0.85*b,pa,0,6.283);
+          ctx.fill();
+        }
+        ctx.fillStyle="rgba(255,240,180,0.95)";
+        ctx.beginPath();ctx.arc(0,0,r*0.16*b,0,6.283);ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  /* ---------- splash ring drawn as decorative arcs ---------- */
+  function splashRing(cx,cy,r,col){
+    ctx.strokeStyle=col;ctx.lineWidth=Math.max(1.5,DPR*2);
+    ctx.beginPath();ctx.arc(cx,cy,r,0,6.283);ctx.stroke();
+  }
+
+  /* ---------- pointer plumbing ---------- */
+  var pointer={x:-1,y:-1,down:false,downT:0,downX:0,downY:0};
+  var zen=0;
+  var autoT=0;
+
+  function lpX(e){return (e.clientX!==undefined?e.clientX:e.touches[0].clientX);}
+  function lpY(e){return (e.clientY!==undefined?e.clientY:e.touches[0].clientY);}
+  function toGrid(x,y){return{x:Math.floor(x/gw),y:Math.floor(y/gh)};}
+
+  function dropStone(x,y,auto){
+    var g=toGrid(x,y);
+    drop(cur,g.x,g.y,12,4);
+    drop(prev,g.x,g.y,8,3);
+    var px=x/W,py=y/H;
+    leaves.push({x:px,y:py,r:5+Math.random()*6,rot:Math.random()*6.28,vr:0,lotus:false,bloom:0});
+    splashRing(x,y,Math.max(10,Math.min(W,H)*0.05),"rgba(255,255,255,0.5)");
+    zen++;
+    zenEl.textContent=zen;
+  }
+
+  cv.addEventListener("pointerdown",function(e){
+    if(calm)setCalm(false);
+    pointer.down=true;pointer.downT=performance.now();
+    pointer.downX=lpX(e);pointer.downY=lpY(e);
+    pointer.x=lpX(e);pointer.y=lpY(e);
+    var g=toGrid(pointer.x,pointer.y);
+    drop(cur,g.x,g.y,6,3);
+  });
+  cv.addEventListener("pointermove",function(e){
+    if(pointer.down){
+      var nx=lpX(e),ny=lpY(e);
+      var dx=nx-pointer.x,dy=ny-pointer.y;
+      var dist=Math.hypot(dx,dy);
+      var steps=Math.max(1,Math.ceil(dist/14));
+      for(var i=1;i<=steps;i++){
+        var ix=pointer.x+dx*i/steps,iy=pointer.y+dy*i/steps;
+        var g=toGrid(ix,iy);
+        drop(cur,g.x,g.y,5,3);
+        if(i%2===0){drop(prev,g.x,g.y,3,2);}
+      }
+      pointer.x=nx;pointer.y=ny;
+    }
+  });
+  function up(e){
+    if(!pointer.down)return;
+    var held=performance.now()-pointer.downT;
+    var moved=Math.hypot(pointer.x-pointer.downX,pointer.y-pointer.downY);
+    pointer.down=false;
+    if(!calm&&held>650&&moved<14){setCalm(true);}
+  }
+  cv.addEventListener("pointerup",up);
+  cv.addEventListener("pointercancel",up);
+  cv.addEventListener("pointerleave",function(){if(pointer.down)up({});});
+
+  cv.addEventListener("click",function(e){
+    dropStone(lpX(e),lpY(e),false);
+  });
+  cv.addEventListener("dblclick",function(e){
+    var x=lpX(e),y=lpY(e);
+    leaves.push({x:x/W,y:y/H,r:9+Math.random()*6,rot:0,vr:0.01,lotus:true,bloom:0.2});
+    for(var i=0;i<8;i++){
+      var a=Math.random()*6.28,r=12+Math.random()*26;
+      setTimeout(function(ax,ay){splashRing(x+Math.cos(ax)*ay,y+Math.sin(ax)*ay,Math.max(4,ay*0.3),"rgba(243,164,179,0.7)");}(a,r),i*70);
+    }
+    zen++;
+  });
+
+  function setCalm(v){
+    calm=v;
+    calmTag.classList.toggle("show",calm);
+  }
+  function auto(){
+    var x=0.12+Math.random()*0.76,y=0.1+Math.random()*0.8;
+    dropStone(x*W,y*H,true);
+  }
+
+  /* main loop */
+  var last=performance.now();
+  var stepTimer=0;
+  function loop(now){
+    var dt=Math.min(60,now-last);last=now;
+    // auto pebble every 18s
+    autoT+=dt;
+    if(autoT>18000){autoT=0;if(!calm)auto();}
+    if(calm){
+      // surface gently settles: bleed tall peaks out
+      for(var i=0;i<cur.length;i+=7){cur[i]*=0.5;}
+    }
+    // 3 wave steps per frame for smooth propagation
+    step();step();step();
+    render();
+    drawLilies(now*0.001);
+    // subtle pond vignette
+    var vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.35,W/2,H/2,Math.max(W,H)*0.75);
+    vg.addColorStop(0,"rgba(0,0,0,0)");
+    vg.addColorStop(1,"rgba(6,30,24,0.35)");
+    ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+    requestAnimationFrame(loop);
+  }
+
+  resize();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

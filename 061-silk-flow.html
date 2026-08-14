@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>061 · Silk Flow</title>
+<style>
+  :root{
+    --bg:#1a1030;
+    --ink:#e9e2f5;
+    --dim:#a99ec7;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:var(--bg);overflow:hidden;color:var(--ink)}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-weight:300;
+  }
+  #c{position:fixed;inset:0;display:block;cursor:crosshair}
+  /* soft plum depth wash so ribbons read against the ground */
+  #wash{position:fixed;inset:0;pointer-events:none;
+    background:
+      radial-gradient(120% 90% at 50% 8%, rgba(52,33,86,.9), transparent 60%),
+      radial-gradient(100% 70% at 50% 100%, rgba(10,6,20,.85), transparent 65%);}
+  .caption{
+    position:fixed;left:clamp(16px,4vw,40px);bottom:clamp(14px,3vh,30px);
+    font-size:clamp(11px,1.4vw,14px);letter-spacing:.32em;text-transform:uppercase;
+    color:var(--dim);pointer-events:none;text-shadow:0 1px 8px rgba(0,0,0,.6);
+  }
+  .caption b{color:var(--ink);font-weight:500}
+  .hint{
+    position:fixed;right:clamp(14px,3vw,36px);bottom:clamp(14px,3vh,30px);
+    font-size:clamp(10px,1.2vw,12px);letter-spacing:.14em;color:var(--dim);
+    text-align:right;pointer-events:none;line-height:1.7;text-shadow:0 1px 8px rgba(0,0,0,.6);
+  }
+  .ribctl{
+    position:fixed;top:clamp(14px,3vh,30px);right:clamp(14px,3vw,36px);
+    display:flex;align-items:center;gap:12px;pointer-events:auto;
+  }
+  .ribctl button{
+    width:34px;height:34px;border-radius:50%;border:1px solid rgba(233,226,245,.28);
+    background:rgba(26,16,48,.55);color:var(--ink);font-size:18px;line-height:1;
+    cursor:pointer;transition:transform .25s cubic-bezier(.34,1.56,.64,1), background .25s, border-color .25s;
+  }
+  .ribctl button:hover{transform:scale(1.12);background:rgba(233,226,245,.16);border-color:var(--ink)}
+  .ribctl button:active{transform:scale(.92)}
+  .ribctl button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+  .ribctl .lbl{font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:var(--dim)}
+  .ribctl .lbl b{color:var(--ink);font-weight:500}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="wash"></div>
+<div class="caption"><b>SILK FLOW</b>&nbsp;&nbsp;·&nbsp;&nbsp;rivers of poured satin</div>
+<div class="hint">move cursor — the silk parts<br>click — a gust of wind<br>scroll — wind strength</div>
+<div class="ribctl" role="group" aria-label="ribbon count">
+  <span class="lbl">ribbons <b id="cnt">6</b></span>
+  <button id="minus" aria-label="fewer ribbons">&minus;</button>
+  <button id="plus" aria-label="more ribbons">+</button>
+</div>
+<script>
+(function(){
+  'use strict';
+  var canvas=document.getElementById('c');
+  var ctx=canvas.getContext('2d');
+  var W=0,H=0,DPR=1;
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth;H=window.innerHeight;
+    canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
+    canvas.style.width=W+'px';canvas.style.height=H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  window.addEventListener('resize',resize);resize();
+
+  /* ---------- value noise + curl field ---------- */
+  function hash(ix,iy){
+    var h=Math.sin(ix*127.1+iy*311.7)*43758.5453;
+    return h-Math.floor(h);
+  }
+  function smooth(t){return t*t*(3-2*t);}
+  function valueNoise(x,y){
+    var x0=Math.floor(x),y0=Math.floor(y);
+    var sx=smooth(x-x0),sy=smooth(y-y0);
+    var n00=hash(x0,y0),n10=hash(x0+1,y0),n01=hash(x0,y0+1),n11=hash(x0+1,y0+1);
+    var a=n00+(n10-n00)*sx, b=n01+(n11-n01)*sx;
+    return a+(b-a)*sy;
+  }
+  var NOISE_SCALE=0.0035;
+  function curl(x,y){
+    var e=18;
+    var dx=(valueNoise((x+e)*NOISE_SCALE,y*NOISE_SCALE)-valueNoise((x-e)*NOISE_SCALE,y*NOISE_SCALE))/(2*e);
+    var dy=(valueNoise(x*NOISE_SCALE,(y+e)*NOISE_SCALE)-valueNoise(x*NOISE_SCALE,(y-e)*NOISE_SCALE))/(2*e);
+    return {fx:dy* (40+H*0.01), fy:-dx* (40+H*0.01)};
+  }
+
+  /* ---------- ribbons ---------- */
+  var COLORS=['#f4a7b9','#aab7f0','#a8e6cf','#f7c8a0','#d9a7f0','#9fd8f2'];
+  var PTS=44;                 // points per ribbon
+  var ribbons=[];
+  var targetCount=6, count=6;
+  var ribbonVel=[];
+
+  function makeRibbon(active){
+    var col=COLORS[Math.floor(Math.random()*COLORS.length)];
+    if(COLORS.indexOf(col)>-1){} // keep hue pool limited
+    var z=(Math.random()-0.5);   // parallax depth
+    var cx=W*(0.2+Math.random()*0.6), cy=H*(0.2+Math.random()*0.6);
+    var r=Math.min(W,H)*(0.12+Math.random()*0.2);
+    var pts=[],vel=[];
+    for(var i=0;i<PTS;i++){
+      var a=i/(PTS-1)*Math.PI*2;
+      pts.push({x:cx+Math.cos(a)*r*(0.4+Math.random()*0.6),
+                y:cy+Math.sin(a)*r*(0.4+Math.random()*0.6)});
+      vel.push({x:0,y:0});
+    }
+    var mean=meanPoint(pts);
+    ribbons.push({pts:pts,vel:vel,mean:mean,col:col,z:z,active:active,phase:Math.random()*6.28});
+    ribbonVel.push({x:0,y:0});
+  }
+  function meanPoint(pts){
+    var x=0,y=0;for(var i=0;i<pts.length;i++){x+=pts[i].x;y+=pts[i].y;}
+    return {x:x/pts.length,y:y/pts.length};
+  }
+  function setCount(n){
+    n=Math.max(2,Math.min(12,n));
+    count=targetCount=n;
+    while(ribbons.length>n) ribbons.pop();
+    while(ribbons.length<n) makeRibbon(true);
+    document.getElementById('cnt').textContent=count;
+  }
+  for(var k=0;k<count;k++) makeRibbon(true);
+
+  /* ---------- global forces ---------- */
+  var wind=0.5;              // scroll-driven strength
+  var gusts=[];              // {x,y,t} radial impulses
+  var mouse={x:-9999,y:-9999};
+  var pointerActive=false;
+
+  function step(dt){
+    // decay gusts
+    for(var i=gusts.length-1;i>=0;i--){
+      gusts[i].t-=dt;
+      if(gusts[i].t<=0) gusts.splice(i,1);
+    }
+    var curScale=1;
+    for(var r=0;r<ribbons.length;r++){
+      var rb=ribbons[r];
+      if(!rb.active) continue;
+      var layer=(1+rb.z*0.55);          // parallax: depth scales motion
+      var sp=curScale*layer;
+      var m=rb.mean;
+      // advect each point by curl field + cohesion + cursor + gusts
+      for(var i=0;i<rb.pts.length;i++){
+        var p=rb.pts[i],v=rb.vel[i];
+        var nf=curl(p.x,p.y);
+        // gentle pull toward ribbon mean keeps the strand woven but loose
+        var mx=(m.x-p.x)*0.002, my=(m.y-p.y)*0.002;
+        // cursor repulsion
+        var dxc=p.x-mouse.x, dyc=p.y-mouse.y;
+        var d2=dxc*dxc+dyc*dyc, R=Math.min(W,H)*0.32;
+        var rep=0;
+        if(d2<R*R&&d2>0.01){var d=Math.sqrt(d2);var f=(1-d/R);rep=f*f*340*layer;dxc/=d;dyc/=d;}
+        // gust impulses near this point
+        var gx=0,gy=0;
+        for(var g=0;g<gusts.length;g++){
+          var gu=gusts[g];
+          var gdx=p.x-gu.x, gdy=p.y-gu.y, gd2=gdx*gdx+gdy*gdy;
+          if(gd2<gu.r*gu.r){
+            var gd=Math.sqrt(gd2)+0.001;
+            var gf=(1-gd/gu.r)*(gu.t/gu.dur)*900;
+            gx+=(gdx/gd)*gf; gy+=(gdy/gd)*gf;
+          }
+        }
+        // velocity update: curl + inertia + cohesion + repulsion + gusts + wind
+        v.x+=nf.fx*0.35*sp+mx+rep*dxc+gx;
+        v.y+=nf.fy*0.35*sp+my+rep*dyc+gy;
+        v.x*=0.86; v.y*=0.86;
+        // soft wind drift (scroll strength)
+        v.x+=(wind-0.5)*34*Math.sin(rb.phase+time*0.3)*0.5;
+        p.x+=v.x*dt*sp;
+        p.y+=v.y*dt*sp;
+      }
+      // update mean after move
+      var nm=meanPoint(rb.pts);
+      rb.mean=nm;
+    }
+    // recompute means AFTER motion so cohesion next frame is fresh
+    for(var r2=0;r2<ribbons.length;r2++){
+      if(!ribbons[r2].active) continue;
+      ribbons[r2].mean=meanPoint(ribbons[r2].pts);
+    }
+  }
+
+  /* ---------- rendering ---------- */
+  function drawRibbon(rb){
+    var pts=rb.pts,N=pts.length;
+    if(N<2) return;
+    var w=Math.min(W,H);
+    var baseW=w*0.014*(1+rb.z*0.4);
+    // outer glow pass
+    ctx.globalCompositeOperation='lighter';
+    ctx.lineCap='round';ctx.lineJoin='round';
+    for(var pass=0;pass<2;pass++){
+      var mult=pass===0?2.6:1;
+      var alpha=pass===0?0.10:0.30;
+      for(var i=0;i<N-1;i++){
+        var p0=pts[i],p1=pts[i+1];
+        var t=i/(N-1);
+        var taper=Math.sin(Math.PI*t);
+        var halfW=(baseW*mult*taper)/2* (pass===0?1.4:0.72);
+        var nx=-(p1.y-p0.y), ny=(p1.x-p0.x);
+        var len=Math.hypot(nx,ny)||1; nx/=len;ny/=len;
+        var c0=pts[i],c1=pts[idxWrap(i)==N-1?N-1:i+1];
+        // colour drifts slightly along the length
+        var hueShift=Math.sin(t*3.1+rb.phase)*0.08;
+        var col=shade(rb.col,hueShift);
+        ctx.strokeStyle=col;
+        ctx.globalAlpha=alpha*(0.55+0.45*taper);
+        ctx.lineWidth=halfW*2;
+        ctx.beginPath();
+        ctx.moveTo(p0.x,p0.y);
+        ctx.lineTo(p1.x,p1.y);
+        ctx.stroke();
+      }
+    }
+    ctx.globalCompositeOperation='source-over';
+    ctx.globalAlpha=1;
+  }
+  function idxWrap(i){return i;}
+  // shift rgb by fraction f (-1..1)
+  function shade(hex,f){
+    var c=parseInt(hex.slice(1),16);
+    var r=(c>>16)&255,g=(c>>8)&255,b=c&255;
+    var t=f>0?[255,228,240]:[26,16,48]; // nudge toward white-in-pastel or dark
+    var a=Math.abs(f);
+    r=Math.round(r+(t[0]-r)*a);g=Math.round(g+(t[1]-g)*a);b=Math.round(b+(t[2]-b)*a);
+    return 'rgb('+r+','+g+','+b+')';
+  }
+
+  var time=0;
+  function frame(ts){
+    time=ts/1000;
+    var dt=Math.min(1/30,(ts-(last||ts))/1000);
+    last=ts;
+    // retire / fill active ribbons for breathing count
+    ctx.clearRect(0,0,W,H);
+    step(dt);
+    // draw far ribbons first (parallax sort)
+    var order=ribbons.map(function(_,i){return i;});
+    order.sort(function(a,b){return ribbons[a].z-ribbons[b].z;});
+    for(var i=0;i<order.length;i++){
+      if(ribbons[order[i]].active) drawRibbon(ribbons[order[i]]);
+    }
+    requestAnimationFrame(frame);
+  }
+  var last=0;
+  requestAnimationFrame(frame);
+
+  /* ---------- interaction ---------- */
+  canvas.addEventListener('pointermove',function(e){mouse.x=e.clientX;mouse.y=e.clientY;pointerActive=true;});
+  canvas.addEventListener('pointerleave',function(){mouse.x=-9999;mouse.y=-9999;pointerActive=false;});
+  canvas.addEventListener('pointerdown',function(e){
+    mouse.x=e.clientX;mouse.y=e.clientY;
+    var hv=Math.min(W,H);
+    gusts.push({x:e.clientX,y:e.clientY,r:hv*0.9,dur:1.6,t:1.6});
+    // a few gusts layered for a rich swell
+    gusts.push({x:e.clientX+ (Math.random()*80-40),y:e.clientY+(Math.random()*80-40),r:hv*0.5,dur:1.1,t:1.1});
+  });
+  window.addEventListener('wheel',function(e){
+    wind=Math.max(0,Math.min(1,wind+e.deltaY*0.0008));
+  },{passive:true});
+  document.getElementById('plus').addEventListener('click',function(){setCount(count+1);});
+  document.getElementById('minus').addEventListener('click',function(){setCount(count-1);});
+})();
+</script>
+</body>
+</html>

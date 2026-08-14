@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>083 — pendulum wave</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    overflow: hidden; background: #0e0e12;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #9aa0ad;
+  }
+  canvas#stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #cap {
+    position: fixed; left: max(16px, 3vw); bottom: 18px; z-index: 5;
+    font-size: clamp(10px, 1.7vw, 12px); letter-spacing: .18em; text-transform: uppercase;
+    transition: opacity .3s ease;
+  }
+  #cap b { display: block; font-size: clamp(15px, 2.6vw, 21px); letter-spacing: .24em; color: #e8eaf0; margin-bottom: 4px; }
+  #ctrl {
+    position: fixed; right: max(14px, 2.4vw); top: 16px; z-index: 5; width: clamp(150px, 22vw, 220px);
+    background: rgba(20,20,26,.6); border: 1px solid #26262e; border-radius: 10px; padding: 12px 14px 10px;
+    backdrop-filter: blur(5px);
+  }
+  #ctrl label { display: block; font-size: 9px; letter-spacing: .16em; color: #6f7480; margin: 9px 0 2px; text-transform: uppercase; }
+  #ctrl label b { float: right; color: #d8dce6; font-weight: 600; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: transparent; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: #26262e; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    margin-top: -4px; background: #6d7ff2; border: 2px solid #0e0e12; }
+  input[type=range]:focus-visible { outline: 0; }
+  input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(109,127,242,.3); }
+  #pause {
+    margin-top: 12px; width: 100%; background: #191a20; color: #c6cad6; border: 1px solid #2c2d36;
+    font-family: inherit; font-size: 10px; letter-spacing: .2em; padding: 8px 0; border-radius: 7px; cursor: pointer;
+    transition: background .2s, border-color .2s, transform .12s;
+  }
+  #pause:hover { background: #23242c; border-color: #6d7ff2; }
+  #pause:active { transform: translateY(1px); }
+  #pause:focus-visible { outline: 2px solid #6d7ff2; outline-offset: 2px; }
+  #fade { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #0e0e12; z-index: 9; pointer-events: none;
+    animation: dim 1.2s ease .2s forwards; opacity: 1; }
+  @keyframes dim { to { opacity: 0; } }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="fade"></div>
+<div id="cap"><b>PENDULUM WAVE</b>click the dark stage to reset the wave &middot; space pauses</div>
+<div id="ctrl">
+  <label>pendulums <b id="cval">15</b></label>
+  <input type="range" id="count" min="8" max="24" value="15">
+  <label>amplitude <b id="aval">1.0</b></label>
+  <input type="range" id="amp" min="0.15" max="1.6" step="0.01" value="1">
+  <label>speed <b id="sval">1.0&times;</b></label>
+  <input type="range" id="spd" min="0.2" max="2.2" step="0.05" value="1">
+  <button id="pause">pause</button>
+</div>
+<script>
+"use strict";
+const cv = document.getElementById("stage");
+const ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + "px"; cv.style.height = H + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ---------- pendulum setup ---------- */
+const G = 5626;                 // tuned so base period ~1.5s
+const MAX_HUE_GAP = 300;
+let n = 15, A = 1.0, speed = 1.0;
+let pends = [];
+let paused = false;
+let t = 0;
+
+function rebuild() {
+  const baseL = 300, dL = 3.1;
+  pends = [];
+  for (let i = 0; i < n; i++) {
+    const L = baseL - dL * i * 13 / Math.max(1, n - 1) * (n - 1) / 13; // keep spread ~proportional
+    const w = Math.sqrt(G / Math.max(60, L));
+    pends.push({ L, w, th: 0, om: 0, hue: (i / Math.max(1, n - 1)) * MAX_HUE_GAP });
+  }
+}
+function impulse() {
+  for (const p of pends) { p.th = A; p.om = 0; p.imp = 1; }
+}
+rebuild();
+
+/* ---------- rendering ---------- */
+const pivY = 66;
+function draw(t, dt) {
+  ctx.clearRect(0, 0, W, H);
+  // stage gradient
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#14141a");
+  g.addColorStop(0.25, "#0e0e12");
+  g.addColorStop(1, "#0b0b0e");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // faint swing band to mark the "safe area"
+  ctx.strokeStyle = "rgba(120,125,140,0.10)";
+  ctx.lineWidth = 1;
+  const swL = Math.min(pivY + 60, pivY + 300);
+  ctx.beginPath(); ctx.moveTo(0, swL); ctx.lineTo(W, swL); ctx.stroke();
+  ctx.save();
+  ctx.lineCap = "round";
+  // pendulums
+  const gap = W / n;
+  const maxY = pivY + 310;
+  for (let i = 0; i < n; i++) {
+    const p = pends[i];
+    const x = gap * (i + 0.5);
+    const bx = x + Math.sin(p.th) * p.L;
+    const by = pivY + Math.cos(p.th) * p.L;
+    // string
+    ctx.strokeStyle = "rgba(150,156,172,0.32)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x, pivY); ctx.lineTo(bx, by); ctx.stroke();
+    // glow prop to phase: brighter on the "+ phase" swing
+    const phase = Math.cos(p.th) > 0 ? 1 : 0.45;
+    const r = Math.min(17, 9 + p.L * 0.022);
+    const hue = p.hue;
+    const rg = ctx.createRadialGradient(bx, by, 0, bx, by, r * 2.4);
+    rg.addColorStop(0, "hsla(" + hue + ",85%,66%," + (0.34 * phase).toFixed(3) + ")");
+    rg.addColorStop(1, "hsla(" + hue + ",85%,66%,0)");
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(bx, by, r * 2.4, 0, Math.PI * 2); ctx.fill();
+    // bob
+    ctx.fillStyle = "hsl(" + hue + ",78%,62%)";
+    ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "hsla(" + hue + ",80%,45%,0.9)"; ctx.lineWidth = 1.6; ctx.stroke();
+    // specular
+    ctx.fillStyle = "rgba(255,255,255,0.30)";
+    ctx.beginPath(); ctx.arc(bx - r * 0.3, by - r * 0.35, r * 0.22, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ---------- simulation ---------- */
+const HZ = 30; // substeps per frame
+function sim(dt) {
+  const h = dt / HZ * speed;
+  for (let i = 0; i < HZ; i++) {
+    for (const p of pends) {
+      // exact small-angle pendulum: th'' = -(g/L) th
+      p.om += (-(G / p.L) * p.th) * h;
+      p.th += p.om * h;
+    }
+  }
+  for (const p of pends) {
+    if (p.th > 1) p.om *= 0.9995;         // gentle viscous damping at extreme swing
+    if (p.imp && p.imp > 0) p.imp -= dt * 2;
+  }
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  t += dt;
+  if (!paused) sim(dt);
+  draw(t, dt);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- controls + interaction ---------- */
+function setCount() { n = parseInt(document.getElementById("count").value, 10); document.getElementById("cval").textContent = n; rebuild(); impulse(); }
+document.getElementById("count").addEventListener("input", setCount);
+document.getElementById("amp").addEventListener("input", (e) => {
+  A = parseFloat(e.target.value);
+  document.getElementById("aval").textContent = A.toFixed(2);
+});
+document.getElementById("spd").addEventListener("input", (e) => {
+  speed = parseFloat(e.target.value);
+  document.getElementById("sval").textContent = speed.toFixed(2) + "\u00d7";
+});
+document.getElementById("pause").addEventListener("click", () => {
+  paused = !paused;
+  document.getElementById("pause").textContent = paused ? "resume" : "pause";
+});
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space") {
+    e.preventDefault();
+    paused = !paused;
+    document.getElementById("pause").textContent = paused ? "resume" : "pause";
+  }
+});
+cv.addEventListener("pointerdown", (e) => impulse());
+
+// staggered reveal
+rebuild();
+for (let i = 0; i < n; i++) pends[i].delay = i * 0.08;
+setTimeout(() => { impulse(); }, 500);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

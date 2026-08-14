@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>056 · black hole — the universe bends around it</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04050c;color:#e9c46a;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  canvas{position:fixed;inset:0;width:100vw;height:100dvh;display:block;cursor:grab;touch-action:none}
+  canvas.dragging{cursor:grabbing}
+  #cap{position:fixed;left:22px;bottom:18px;z-index:2;font-size:13px;letter-spacing:.16em;line-height:1.9;color:#b89a58;text-shadow:0 0 10px rgba(255,176,0,.3);pointer-events:none}
+  #cap b{color:#fff;font-weight:400;text-shadow:0 0 12px rgba(255,255,255,.4)}
+  #cap .h{color:#8f6cff;text-shadow:0 0 12px rgba(122,76,255,.55)}
+  #ui{position:fixed;top:18px;right:18px;z-index:2;display:flex;flex-direction:column;gap:10px;align-items:flex-end;font-size:11px;letter-spacing:.12em;color:#8f9271}
+  .ctl{display:flex;align-items:center;gap:11px;background:rgba(4,5,12,.6);border:1px solid rgba(255,176,0,.2);border-radius:20px;padding:7px 12px 7px 16px;backdrop-filter:blur(4px)}
+  .ctl label{color:#e9c46a;white-space:nowrap}
+  input[type=range]{accent-color:#ffb000;width:110px;height:14px;cursor:pointer}
+  input[type=range]:focus-visible{outline:1px solid #ffb000;outline-offset:4px}
+  .val{color:#fff;min-width:26px;text-align:right}
+  #hint{position:fixed;right:18px;bottom:18px;z-index:2;color:#6a6f58;font-size:11px;letter-spacing:.1em;text-align:right;pointer-events:none;line-height:1.7}
+  #hint i{color:#cfb280;font-style:normal}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="cap">BLACK&nbsp;HOLE — <b>drag</b> the lens, <b>wheel</b> changes mass, <b>click</b> to sharpen<br><span class="h">◆ every star deflects ∝ 1/r around the singularity ◆</span></div>
+<div id="ui">
+  <div class="ctl"><label>physics lens</label><input type="range" id="prec" min="1" max="100" value="100"><span class="val" id="precV">100</span></div>
+  <div class="ctl"><label>mass</label><input type="range" id="mass" min="30" max="330" value="150"><span class="val" id="massV">150</span></div>
+</div>
+<div id="hint">drag the hole — the universe bends with it<br><i>wheel</i> mass · disk glows hotter · <i>click</i> sharpen pulse</div>
+<script>
+"use strict";
+const cv=document.getElementById("c"),ctx=cv.getContext("2d");
+const massEl=document.getElementById("mass"),massV=document.getElementById("massV");
+const precEl=document.getElementById("prec"),precV=document.getElementById("precV");
+let W=0,H=0,DPR=1,mass=150,precision=100,sharp=0,dragging=false,tapT=0,tapX=0,tapY=0;
+const hole={x:0,y:0,tx:0,ty:0};
+let stars=[],disk=[],glints=[];
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);
+  W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;
+  cv.style.width=W+"px";cv.style.height=H+"px";
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  hole.x=hole.tx=W*.5;hole.y=hole.ty=H*.48;
+  buildStars();buildDisk();
+}
+function buildStars(){
+  const n=Math.round(W*H/2600);
+  stars.length=0;
+  for(let i=0;i<n;i++)stars.push({x:Math.random()*W*1.5-W*.25,y:Math.random()*H*1.5-H*.25,sz:.4+Math.random()*1.1,ph:Math.random()*6.28,sp:.3+Math.random()*.7,br:.4+Math.random()*.6});
+}
+function buildDisk(){
+  disk.length=0;
+  for(let i=0;i<300;i++)disk.push({ang:Math.random()*6.2832,rad:1+Math.random()*.2,sp:.35+Math.random()*.9,fl:Math.random()<.5?-1:1});
+}
+let last=performance.now();
+function frame(now){
+  const dt=Math.min((now-last)/16.7,3);last=now;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle="rgba(4,5,12,0.5)";ctx.fillRect(0,0,W,H);
+  hole.x+=(hole.tx-hole.x)*.06;hole.y+=(hole.ty-hole.y)*.06;
+  if(sharp>0)sharp-=.004;
+  const m=mass/150,R=88+30*Math.pow(m,.6),expo=.9+precision/70;
+  const t0=now/1000;
+  ctx.globalCompositeOperation="lighter";
+  for(const s of stars){
+    const sx=s.x+Math.sin(t0*s.sp+s.ph)*1.6,sy=s.y+Math.cos(t0*s.sp*.7+s.ph)*1.6;
+    const dx=sx-hole.x,dy=sy-hole.y,r=Math.hypot(dx,dy)||1e-6;
+    const def=Math.min(mass*2.2/Math.pow(r,expo),R*1.7);
+    const u=dx/r,v=dy/r,px=sx-u*def,py=sy-v*def;
+    const near=1-Math.min(1,r/(R*2.6));
+    const a=Math.min(1,s.br*.45+s.br*near+sharp*.5);
+    ctx.fillStyle="rgba(255,255,255,"+a+")";
+    ctx.beginPath();ctx.arc(px,py,s.sz*(1+near*1.5),0,6.283);ctx.fill();
+  }
+  const g=ctx.createRadialGradient(hole.x,hole.y,0,hole.x,hole.y,R*2.8);
+  g.addColorStop(0,"rgba(122,76,255,0.34)");g.addColorStop(.5,"rgba(122,76,255,0.1)");g.addColorStop(1,"rgba(122,76,255,0)");
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(hole.x,hole.y,R*2.8,0,6.283);ctx.fill();
+  for(const p of disk){
+    p.ang+=(2.2-p.rad)*.011*dt;
+    const rr=p.rad*R;
+    const cx=hole.x+Math.cos(p.ang)*rr,cy=hole.y+Math.sin(p.ang)*rr;
+    const inner=1-p.rad*4.5;
+    const hot=mass/330+.25+sharp*.3;
+    const w=Math.min(1,inner+.3+hot*.35);
+    if(w>.82){ctx.fillStyle="rgba(255,246,220,1)";}
+    else if(w>.5){ctx.fillStyle="rgba(255,208,96,0.95)";}
+    else{ctx.fillStyle="rgba(255,176,0,0.85)";}
+    ctx.beginPath();ctx.arc(cx,cy,p.rad*2.6,0,6.283);ctx.fill();
+  }
+  if(glints.length<5&&Math.random()<.02){glints.push({ang:Math.random()*6.2832,rad:1.03+Math.random()*.09});}
+  for(let i=glints.length-1;i>=0;i--){
+    const gl=glints[i];
+    gl.ang+=.05*dt;
+    gl.rad-=.0017*dt;
+    const rr=gl.rad*R;
+    const cx=hole.x+Math.cos(gl.ang)*rr,cy=hole.y+Math.sin(gl.ang)*rr;
+    ctx.fillStyle="rgba(255,236,190,0.95)";
+    ctx.beginPath();ctx.arc(cx,cy,2.2,0,6.283);ctx.fill();
+    if(gl.rad<.2)glints.splice(i,1);
+  }
+  ctx.globalCompositeOperation="source-over";
+  requestAnimationFrame(frame);
+}
+cv.addEventListener("pointerdown",e=>{dragging=true;cv.classList.add("dragging");hole.tx=e.clientX;hole.ty=e.clientY;tapT=performance.now();tapX=e.clientX;tapY=e.clientY;cv.setPointerCapture(e.pointerId);});
+cv.addEventListener("pointermove",e=>{if(dragging){hole.tx=e.clientX;hole.ty=e.clientY;}});
+window.addEventListener("pointerup",e=>{if(dragging){dragging=false;cv.classList.remove("dragging");const dx=e.clientX-tapX,dy=e.clientY-tapY;const moved=Math.hypot(dx,dy);if(performance.now()-tapT<260&&moved<6)sharp=1;}});
+cv.addEventListener("wheel",e=>{e.preventDefault();massEl.value=Math.max(30,Math.min(330,mass+Math.round(e.deltaY/3)));massV.textContent=massEl.value;mass=+massEl.value;},{passive:false});
+massEl.addEventListener("input",()=>{mass=+massEl.value;massV.textContent=massEl.value;});
+precEl.addEventListener("input",()=>{precision=+precEl.value;precV.textContent=precEl.value;});
+window.addEventListener("resize",resize);
+resize();requestAnimationFrame(frame);
+</script>
+</body>
+</html>

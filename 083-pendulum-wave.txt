@@ -1,0 +1,25 @@
+TITLE: Pendulum Wave — a dark stage of tuned pendulums weaving traveling waves
+PROMPT: A minimal near-black stage (#0e0e12) with a horizontal row of pendulums
+hanging from a top rail. Each pendulum's bob glows in a gradient hue sweep from
+red through violet (hue codes its position in the row). Lengths are slightly
+mistuned so that, released together, they weave a traveling wave that tightens
+into patterns and then dissolves into near-chaos ("fallen wave"). Exact
+small-angle pendulum math with semi-implicit integration; bob tips glow harder
+on the plus phase of their swing. A slim monospace control card on the right
+offers pendulum count, amplitude, speed and pause; clicking the empty dark
+stage resets the wave, space pauses it. Type is monospaced and caption-size;
+the stage is vast and empty.
+DESCRIPTION: The classic pendulum wave, stripped to its essence: fifteen
+glowing bobs on a black stage doing the thing they were always meant to do —
+lining up into a wave, curling into a braid, and drifting apart again. The hue
+sweep doubles as both decoration and a coded index of the row, so the eye can
+track the wavefront as it moves. A quiet, hypnotic, museum-piece page for
+people who like seeing math perform. Clicking anywhere reapplies the impulse so
+the magic can start over on demand.
+TECHNIQUES: small-angle pendulum integration (semi-implicit Euler substeps),
+period-mistuned row producing traveling-wave interference, hue-gradient bob
+index with phase-gated glow, radial-gradient glow tips, staggered reveal on
+load, fade-in curtain, monospace caption UI
+INTERACTION: Click the dark stage to apply a fresh impulse to every pendulum
+(the wave re-forms "fourierly"); sliders for count, amplitude and speed; pause
+button or spacebar to freeze and resume the motion.

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>040 · Thread Art</title>
+<style>
+:root{
+  --stage:#0b0b0f; --text:#c9c9d8; --faint:rgba(201,201,216,.48);
+  --cyan:#22d3ee; --fuchsia:#e879f9; --gold:#fcd34d; --emerald:#34d399;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --thread:var(--cyan);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--stage);color:var(--text);font-family:var(--mono);overflow:hidden}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{display:block;cursor:pointer;touch-action:none}
+
+.title{position:absolute;top:24px;left:30px;z-index:3;pointer-events:none}
+.title h1{font-size:clamp(15px,2.2vw,23px);font-weight:700;letter-spacing:.22em;color:var(--thread);margin:0}
+.title p{font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:var(--faint);margin-top:6px}
+
+.hud{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:4;
+  display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:center;
+  background:rgba(11,11,15,.82);border:1px solid rgba(201,201,216,.18);border-radius:14px;
+  padding:11px 18px;box-shadow:0 12px 36px rgba(0,0,0,.6);backdrop-filter:blur(8px);max-width:min(94vw,920px)}
+.hud .grp{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.hud input[type=range]{width:118px;accent-color:var(--thread);cursor:pointer}
+.hud output{min-width:36px;text-align:right;font-size:12px;font-weight:700;color:var(--thread)}
+.swatches{display:flex;gap:7px}
+.swatches button{width:22px;height:22px;border-radius:50%;border:2px solid transparent;cursor:pointer;outline:none;
+  transition:transform .16s ease, box-shadow .16s ease}
+.swatches button:hover{transform:scale(1.18)}
+.swatches button.on{border-color:#fff;box-shadow:0 0 12px var(--sc)}
+.presets{display:flex;gap:6px}
+.presets button{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--text);
+  background:rgba(255,255,255,.05);border:1px solid rgba(201,201,216,.24);border-radius:7px;padding:7px 10px;cursor:pointer;
+  transition:transform .15s ease, border-color .15s ease, box-shadow .15s ease}
+.presets button:hover{transform:translateY(-1px);border-color:var(--thread);box-shadow:0 0 14px rgba(34,211,238,.25)}
+.meta{position:absolute;left:30px;bottom:22px;font-size:11px;line-height:1.75;color:var(--faint);z-index:3;pointer-events:none}
+.meta b{color:var(--thread)}
+.help{position:absolute;right:30px;bottom:22px;text-align:right;font-size:10px;line-height:1.8;color:var(--faint);z-index:3;pointer-events:none}
+.help i{font-style:normal;border-bottom:1px dotted rgba(201,201,216,.5)}
+@media(max-width:700px){.meta{display:none}.hud{gap:8px 14px}.hud input[type=range]{width:96px}.help{display:none}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="stage"></canvas>
+  <div class="title"><h1>THREADWORK&nbsp;<span style="color:#fff">040</span></h1><p>string art generator · one line at a time</p></div>
+  <div class="meta">pins <b id="pinN">96</b> · threads <b id="thrN">0</b> · pass <b id="passN">0</b></div>
+  <div class="help">click stage <i>pull — tension ripple</i><br>skip change <i>restarts the weave</i></div>
+  <div class="hud">
+    <div class="grp">Skip
+      <input type="range" id="skipR" min="1" max="47" value="19" step="1">
+      <output id="skipO">19</output>
+    </div>
+    <div class="grp">Rate
+      <input type="range" id="rateR" min="6" max="400" value="90" step="1">
+      <output id="rateO">90</output>
+    </div>
+    <div class="grp">Glow
+      <input type="range" id="glowR" min="0" max="26" value="9" step="1">
+      <output id="glowO">9</output>
+    </div>
+    <div class="swatches" id="swatches">
+      <button data-c="#22d3ee" style="background:#22d3ee;--sc:#22d3ee" class="on" aria-label="cyan"></button>
+      <button data-c="#e879f9" style="background:#e879f9;--sc:#e879f9" aria-label="fuchsia"></button>
+      <button data-c="#fcd34d" style="background:#fcd34d;--sc:#fcd34d" aria-label="gold"></button>
+      <button data-c="#34d399" style="background:#34d399;--sc:#34d399" aria-label="emerald"></button>
+    </div>
+    <div class="presets" id="presets">
+      <button data-s="20">Sunburst</button>
+      <button data-s="9">Starfield</button>
+      <button data-s="3">Weave</button>
+      <button data-s="27">Atomic</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+"use strict";
+const cvs=document.getElementById("stage");
+const ctx=cvs.getContext("2d");
+const MONO='ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+let W=0,H=0,S=0,DPR=1,CX=0,CY=0,R=0,N=96;
+let pins=[];           // {x,y}
+let seg=[];            // segments {a,b,t}
+let cur=0,threads=0,pass=0;
+let skip=19,rate=90,glow=9;
+let threadC="#22d3ee",threadRGB=[34,211,238];
+let ripples=[];        // {origin,arr,t}
+let lastSeg=0;
+
+function resize(){
+  DPR=Math.min(2,window.devicePixelRatio||1);
+  W=window.innerWidth;H=window.innerHeight;
+  S=Math.min(W*0.94,H*0.82);
+  cvs.width=Math.round(S*DPR);cvs.height=Math.round(S*DPR);
+  cvs.style.width=S+"px";cvs.style.height=S+"px";
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  CX=S/2;CY=S/2;R=Math.min(S*0.44,430);
+  N=Math.min(180,Math.max(48,Math.round(S/7)));
+  pins.length=0;
+  for(let i=0;i<N;i++){
+    const a=i/N*Math.PI*2-Math.PI/2;
+    pins.push({x:CX+Math.cos(a)*R,y:CY+Math.sin(a)*R});
+  }
+  document.getElementById("pinN").textContent=N;
+  document.getElementById("skipR").max=Math.floor(N/2)-1;
+  if(skip>document.getElementById("skipR").max)skip=Number(document.getElementById("skipR").max);
+  restart();
+}
+function restart(){
+  seg.length=0;cur=0;threads=0;pass=1;
+  lastSeg=performance.now();
+  document.getElementById("thrN").textContent=threads;
+  document.getElementById("passN").textContent=pass;
+}
+function setColor(c){
+  threadC=c;
+  threadRGB=[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
+  document.documentElement.style.setProperty("--thread",c);
+  document.querySelectorAll("#swatches button").forEach(b=>b.classList.toggle("on",b.dataset.c===c));
+}
+function drawSegments(t,dur){
+  ctx.globalCompositeOperation="lighter";
+  ctx.lineCap="round";
+  /* afterglow: redraw recent threads with decaying alpha */
+  const view=Math.min(seg.length,900);
+  const first=seg.length-view;
+  for(let i=first;i<seg.length;i++){
+    const s=seg[i];
+    const age=(t-s.t)/1000;
+    if(age>2.4)continue;
+    let k=Math.pow(1-Math.min(1,age/2.4),1.6);
+    /* ripple boost */
+    let boost=0;
+    for(const rp of ripples){
+      const arrive=rp.arr+ (i-rp.origin)*0.003;
+      if(t>arrive&&t-arrive<1.2)boost+=1.4*Math.exp(-(t-arrive)*4.2)*k;
+    }
+    const a=k*(0.55+boost);
+    if(a<=0.01)continue;
+    ctx.strokeStyle="rgba("+threadRGB[0]+","+threadRGB[1]+","+threadRGB[2]+","+a+")";
+    ctx.lineWidth=1.1+glow*0.14;
+    if(glow>0){
+      ctx.shadowColor=threadC;
+      ctx.shadowBlur=glow*(0.5+a);
+    }
+    ctx.beginPath();
+    ctx.moveTo(pins[s.a].x,pins[s.a].y);
+    ctx.lineTo(pins[s.b].x,pins[s.b].y);
+    ctx.stroke();
+    ctx.shadowBlur=0;
+  }
+  ctx.globalCompositeOperation="source-over";
+}
+function frame(tMs){
+  /* motion-fade background for afterglow */
+  ctx.globalCompositeOperation="source-over";
+  ctx.fillStyle="rgba(11,11,15,0.16)";
+  ctx.fillRect(0,0,S,S);
+  /* threading rhythm */
+  const per=1000/rate;
+  while(performance.now()-lastSeg>=per&&threads<3600){
+    const b=cur,a=(cur+skip)%N;
+    seg.push({a,b,t:lastSeg});
+    cur=a;
+    threads++;if(cur===0)pass++;
+    lastSeg+=per;
+  }
+  /* nails */
+  for(let i=0;i<N;i++){
+    const tw=0.45+0.3*Math.sin(tMs*0.004+i*2.1);
+    const g=ctx.createRadialGradient(pins[i].x,pins[i].y,0,pins[i].x,pins[i].y,5);
+    g.addColorStop(0,"rgba(255,255,255,"+(0.75*tw)+")");
+    g.addColorStop(1,"rgba(255,255,255,0)");
+    ctx.fillStyle=g;
+    ctx.beginPath();ctx.arc(pins[i].x,pins[i].y,5,0,6.2832);ctx.fill();
+    ctx.fillStyle="rgba(255,255,255,"+(0.5+0.4*tw)+")";
+    ctx.beginPath();ctx.arc(pins[i].x,pins[i].y,1.1,0,6.2832);ctx.fill();
+  }
+  drawSegments(tMs,per);
+  document.getElementById("thrN").textContent=threads;
+  document.getElementById("passN").textContent=pass;
+  requestAnimationFrame(frame);
+}
+/* input */
+const skipR=document.getElementById("skipR"),skipO=document.getElementById("skipO");
+skipR.addEventListener("input",()=>{skip=+skipR.value;skipO.textContent=skipR.value;restart();});
+const rateR=document.getElementById("rateR"),rateO=document.getElementById("rateO");
+rateR.addEventListener("input",()=>{rate=+rateR.value;rateO.textContent=rateR.value;});
+const glowR=document.getElementById("glowR"),glowO=document.getElementById("glowO");
+glowR.addEventListener("input",()=>{glow=+glowR.value;glowO.textContent=glowR.value;});
+document.querySelectorAll("#swatches button").forEach(b=>b.addEventListener("click",()=>setColor(b.dataset.c)));
+document.querySelectorAll("#presets button").forEach(b=>{
+  b.addEventListener("click",()=>{
+    if(b.dataset.s){skip=+b.dataset.s;skipR.value=skip;skipO.textContent=skip;restart();}
+  });
+});
+function pinNear(x,y){
+  let best=-1,bd=1e9;
+  for(let i=0;i<N;i++){
+    const d=(pins[i].x-x)*(pins[i].x-x)+(pins[i].y-y)*(pins[i].y-y);
+    if(d<bd){bd=d;best=i;}
+  }
+  return best;
+}
+cvs.addEventListener("click",e=>{
+  const r=cvs.getBoundingClientRect();
+  const x=e.clientX-r.left,y=e.clientY-r.top;
+  const o=pinNear(x,y);
+  ripples.push({origin:o,arr:performance.now()});
+});
+window.addEventListener("resize",resize);
+/* boot */
+setColor("#22d3ee");
+resize();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

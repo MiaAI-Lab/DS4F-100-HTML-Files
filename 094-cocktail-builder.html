@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cocktail Builder — compose a craft cocktail</title>
+<style>
+  :root{
+    --bar:#15120f;
+    --bar2:#1e1915;
+    --copper:#c87a34;
+    --copperDim:#8a5c28;
+    --cream:#f0e7d3;
+    --creamDim:#b9ab8d;
+    --line:rgba(240,231,211,0.12);
+    --glassLine:rgba(255,255,255,0.5);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:radial-gradient(120% 100% at 70% 20%, var(--bar2), var(--bar) 70%);color:var(--cream)}
+  #wrap{display:grid;grid-template-columns:minmax(230px,1fr) minmax(0, 420px);grid-template-rows:auto 1fr;gap:22px;height:100dvh;padding:24px clamp(14px,3vw,40px);}
+  header{grid-column:1 / -1;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+  h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:clamp(22px,3vw,34px);letter-spacing:1px;color:var(--cream)}
+  h1 em{color:var(--copper);font-style:italic}
+  .rule{flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  .time{color:var(--creamDim);font-size:11px;letter-spacing:2px}
+  .rail{margin-top:-6px}
+  .rail h2{color:var(--copper);font-size:10px;letter-spacing:3px;text-transform:uppercase;margin-bottom:8px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{font:inherit;font-size:11px;letter-spacing:1px;padding:9px 15px;border-radius:30px;border:1px solid var(--line);background:rgba(255,255,255,0.03);color:var(--creamDim);cursor:pointer;transition:all .22s cubic-bezier(.34,1.56,.64,1)}
+  .chip small{display:block;color:rgba(255,255,255,0.34);font-size:9px;letter-spacing:1.4px;margin-top:2px}
+  .chip:hover{border-color:rgba(200,122,52,0.55);color:var(--cream);transform:translateY(-1px)}
+  .chip.on{background:linear-gradient(160deg,var(--cc,#c87a34),color-mix(in srgb,var(--cc,#c87a34) 60%,#000));color:#fff;border-color:transparent;box-shadow:0 0 18px var(--cc,#c87a34)}
+  .chip.on small{color:rgba(255,255,255,0.75)}
+  #side{grid-column:1;align-self:start}
+  #main{grid-column:2;grid-row:1 / span 2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px}
+  button.pour{font-family:Georgia,"Times New Roman",serif;font-size:15px;letter-spacing:4px;color:#1a140d;background:linear-gradient(180deg,#e0a05c,#c87a34);border:none;padding:14px 38px;border-radius:40px;cursor:pointer;transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s;box-shadow:0 14px 30px rgba(200,122,52,0.35), inset 0 3px 0 rgba(255,255,255,0.4)}
+  button.pour:hover{transform:translateY(-3px) scale(1.02);box-shadow:0 20px 40px rgba(200,122,52,0.45)}
+  button.pour:active{transform:translateY(1px) scale(0.99)}
+  button.pour:disabled{opacity:0.45;pointer-events:none}
+  #shakeCtl{margin-top:-14px;font-size:10px;letter-spacing:2px;color:var(--creamDim);text-transform:uppercase;background:none;border:1px dashed var(--line);padding:8px 16px;border-radius:30px;cursor:pointer;transition:all .2s}
+  #shakeCtl:hover{color:var(--copper);border-color:var(--copperDim)}
+  @media (max-width:860px){
+    #wrap{grid-template-columns:1fr;grid-template-rows:auto auto 1fr;gap:14px;height:auto;min-height:100dvh;overflow:auto}
+    #main{grid-row:auto;order:-1}
+    #side{grid-column:1}
+    .rail{margin-top:0}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <header>
+    <h1>The <em>Copper</em> Bar</h1>
+    <div class="rule"></div>
+    <div class="time" id="clock">00:00:00</div>
+  </header>
+
+  <section id="main">
+    <div id="glassWrap">
+      <div id="glass">
+        <div id="rim"></div>
+        <div id="body">
+          <div id="bands">
+            <div class="band" id="bandA"></div>
+            <div class="band" id="bandB"></div>
+          </div>
+          <div id="shimmer"></div>
+        </div>
+        <div id="garnishWrap"></div>
+      </div>
+    </div>
+    <button id="pour" class="pour">POUR</button>
+    <button id="shakeCtl">shake for a surprise</button>
+  </section>
+
+  <section id="side">
+    <div class="rail">
+      <h2>Base spirit</h2>
+      <div class="chips" id="chipsBase"></div>
+    </div>
+    <div class="rail">
+      <h2>Modifier</h2>
+      <div class="chips" id="chipsMod"></div>
+    </div>
+    <div class="rail">
+      <h2>Garnish</h2>
+      <div class="chips" id="chipsGarn"></div>
+    </div>
+    <div class="rail" id="cardRail" style="display:none">
+      <h2>Recipe card</h2>
+      <div id="card">
+        <div id="cardName"></div>
+        <div id="cardSteps"></div>
+        <div id="cardNote"></div>
+      </div>
+    </div>
+  </section>
+</div>
+<style>
+  #glassWrap{position:relative;height:clamp(300px,52vh,460px);width:100%;display:flex;justify-content:center}
+  #glass{position:relative;width:clamp(130px,15vw,170px);height:100%;filter:drop-shadow(0 24px 30px rgba(0,0,0,0.55))}
+  #glass::before{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:120%;height:16px;background:radial-gradient(ellipse at center,rgba(240,231,211,0.35),transparent 70%)}
+  #rim{position:absolute;top:0;left:-6px;right:-6px;height:16px;border-radius:4px;background:linear-gradient(180deg,rgba(240,231,211,0.55),rgba(240,231,211,0.12));box-shadow:0 2px 4px rgba(0,0,0,0.4)}
+  #body{position:absolute;top:14px;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(20,16,12,0.35),rgba(20,16,12,0.12));border:1.5px solid var(--glassLine);border-radius:4px 4px 46% 46% / 4px 4px 100% 100%;overflow:hidden}
+  #bands{position:absolute;top:16px;bottom:14px;left:0;right:0;overflow:hidden}
+  .band{position:absolute;left:0;right:0;bottom:0;height:0%;transition:height 1.1s cubic-bezier(.22,.9,.3,1);will-change:height}
+  #bandA{z-index:1}
+  #bandB{z-index:2}
+  #shimmer{position:absolute;top:16px;bottom:14px;left:0;right:0;border-radius:inherit;pointer-events:none;background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,0.16) 48%,rgba(255,255,255,0.14) 52%,transparent 60%);background-size:260% 100%;background-position:100% 0;mix-blend-mode:screen}
+  #glass.poured #shimmer{animation:sheen 3.4s ease-in-out infinite}
+  @keyframes sheen{0%{background-position:130% 0}100%{background-position:-130% 0}}
+  #garnishWrap{position:absolute;top:6px;left:50%;z-index:3;transition:transform .9s cubic-bezier(.34,1.56,.85,1);transform:translate(-50%,-80%) scale(0);opacity:0}
+  #glass.poured #garnishWrap{transform:translate(-50%,0) scale(1);opacity:1}
+  #garnish{width:30px;height:30px;border-radius:50%}
+  #card{background:rgba(240,231,211,0.04);border:1px solid var(--line);border-radius:14px;padding:16px;max-width:320px}
+  #cardName{font-family:Georgia,"Times New Roman",serif;font-size:20px;color:var(--cream);margin-bottom:10px;border-bottom:1px dashed var(--line);padding-bottom:8px}
+  #cardSteps{font-size:11px;line-height:2;color:var(--creamDim)}
+  #cardNote{font-family:Georgia,"Times New Roman",serif;font-style:italic;color:var(--copper);margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13px;line-height:1.6}
+</style>
+<script>
+(() => {
+  const BASES = [
+    { name: 'Mezcal Anejo', note: 'smouldering oak & campfire smoke', hue: '#d8a24a', style: 'regional' },
+    { name: 'Dark Navy Rum', note: 'cane sugar, salted caramel', hue: '#b06a2e', style: 'fortified' },
+    { name: 'Green Fairy Absinthe', note: 'star anise & wormwood bite', hue: '#8fc79a', style: 'elixir' }
+  ];
+  const MODS = [
+    { name: 'Pressed Lime', note: 'bright acid that cuts the smoke', hue: '#c9c94f' },
+    { name: 'Wildflower Honey', note: 'round sweetness, slow finish', hue: '#d9a441' },
+    { name: 'Angostura Bitters', note: 'clove, allspice, a dark chew', hue: '#7d3f31' }
+  ];
+  const GARNS = [
+    { name: 'Smoked Cherry', note: 'one glazed cherry, kissed by smoke', hue: '#8a2233' },
+    { name: 'Orange Peel Twist', note: 'a bright ribbon of zest', hue: '#d98a2e' },
+    { name: 'Salt + Pepper Rim', note: 'a salty, flaky edge', hue: '#e8e0ce' }
+  ];
+
+  let sel = { base: 0, mod: 0, garn: 0, state: 'seated' }; // seated|pouring|served
+  const bandA = document.getElementById('bandA');
+  const bandB = document.getElementById('bandB');
+  const glass = document.getElementById('glass');
+  const cardRail = document.getElementById('cardRail');
+  const cardName = document.getElementById('cardName');
+  const cardSteps = document.getElementById('cardSteps');
+  const cardNote = document.getElementById('cardNote');
+  const pourBtn = document.getElementById('pour');
+  const shakeBtn = document.getElementById('shakeCtl');
+  const clock = document.getElementById('clock');
+
+  function chipRow(id, list, key, color) {
+    const row = document.getElementById(id);
+    list.forEach((item, i) => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (i === sel[key] ? ' on' : '');
+      b.dataset.i = i;
+      b.style.setProperty('--cc', item.hue);
+      const nm = document.createElement('span'); nm.textContent = item.name;
+      const sm = document.createElement('small'); sm.textContent = color;
+      b.appendChild(nm); b.appendChild(sm);
+      b.addEventListener('click', () => {
+        sel[key] = i;
+        document.querySelectorAll('#' + id + ' .chip').forEach(c => c.classList.toggle('on', +c.dataset.i === i));
+        if (key !== 'garn' || sel.state === 'served') pour(); // live re-pour
+      });
+      row.appendChild(b);
+    });
+  }
+  chipRow('chipsBase', BASES, 'base', 'the soul');
+  chipRow('chipsMod', MODS, 'mod', 'the twist');
+  chipRow('chipsGarn', GARNS, 'garn', 'the final kiss');
+
+  function fillBands() {
+    const a = BASES[sel.base], b = MODS[sel.mod];
+    bandA.style.background = 'linear-gradient(180deg,' + lighten(a.hue, 18) + ' 0%,' + a.hue + ' 60%,' + darken(a.hue, 30) + ' 100%)';
+    bandB.style.background = 'linear-gradient(180deg,' + lighten(b.hue, 22) + ' 0%,' + b.hue + ' 55%,' + darken(b.hue, 26) + ' 100%)';
+    // heights: base sits lower (bigger share), modifier floats above with swirl
+    bandA.style.height = '56%';
+    bandB.style.height = '34%';
+    bandA.style.bottom = '0%';
+    bandB.style.bottom = '56%';
+    // top edge of modifier = surface
+    bandA.style.borderTop = '3px solid rgba(255,255,240,0.28)';
+  }
+  function lighten(hex, amt) {
+    const n = parseInt(hex.slice(1), 16); let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    r = Math.min(255, r + amt); g = Math.min(255, g + amt); b = Math.min(255, b + amt);
+    return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+  }
+  function darken(hex, amt) { return lighten(hex, -amt); }
+
+  function combos(b, m, g) {
+    return BASES[b].name + ', ' + MODS[m].name + ', ' + GARNS[g].name;
+  }
+  const VERBS = ['tumble', 'swirl', 'settle', 'bloom'];
+
+  function pour() {
+    if (sel.state === 'pouring') return;
+    sel.state = 'pouring';
+    pourBtn.disabled = true;
+    // reset bands to zero then animate up with stagger
+    bandA.style.height = '0%';
+    bandB.style.height = '0%';
+    const r = document.getElementById('rim');
+    // tiny reflow
+    void bandA.offsetHeight;
+    fillBands();
+    glass.classList.add('poured');
+    setTimeout(() => {
+      // garnish update
+      const gw = document.getElementById('garnishWrap');
+      gw.innerHTML = '';
+      const g = document.createElement('div');
+      g.id = 'garnish';
+      g.style.background = 'radial-gradient(circle at 35% 30%, ' + lighten(GARNS[sel.garn].hue, 60) + ', ' + GARNS[sel.garn].hue + ' 70%)';
+      if (sel.garn === 2) { g.style.borderRadius = '4px'; g.style.width = '34px'; g.style.height = '6px'; g.style.top = '6px'; }
+      gw.appendChild(g);
+      // recipe card
+      cardRail.style.display = '';
+      cardName.textContent = BASES[sel.base].name + ' & ' + GARNS[sel.garn].name;
+      const steps = [
+        'Fill a rocks glass with one clear cube.',
+        'Pour ' + BASES[sel.base].name.toLowerCase() + ' — ' + BASES[sel.base].note + '.',
+        'Add ' + MODS[sel.mod].name.toLowerCase() + ' — ' + MODS[sel.mod].note + '.',
+        'Float & ' + VERBS[Math.floor(Math.random() * VERBS.length)] + '.',
+        'Finish with ' + GARNS[sel.garn].name.toLowerCase() + '.'
+      ];
+      cardSteps.innerHTML = steps.map((s, i) => '<span>' + (i + 1) + '. ' + s + '</span><br>').join('');
+      cardNote.textContent = 'Tasting note — ' + BASES[sel.base].note + ', met by ' + MODS[sel.mod].note + ', lifted by ' + GARNS[sel.garn].note + '.';
+      sel.state = 'served';
+      pourBtn.disabled = false;
+    }, 1250);
+  }
+
+  pourBtn.addEventListener('click', pour);
+
+  // shake = random combo
+  shakeBtn.addEventListener('click', () => {
+    sel.base = Math.floor(Math.random() * 3);
+    sel.mod = Math.floor(Math.random() * 3);
+    sel.garn = Math.floor(Math.random() * 3);
+    ['chipsBase','chipsMod','chipsGarn'].forEach(id =>
+      document.querySelectorAll('#' + id + ' .chip').forEach(c => c.classList.toggle('on', +c.dataset.i === sel[id === 'chipsBase' ? 'base' : id === 'chipsMod' ? 'mod' : 'garn'])));
+    // pour
+    sel.state = 'seated';
+    pour();
+  });
+
+  // clock
+  setInterval(() => {
+    const d = new Date();
+    clock.textContent = [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+  }, 1000);
+})();
+</script>
+</body>
+</html>

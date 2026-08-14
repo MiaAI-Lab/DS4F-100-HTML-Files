@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass Orb — n°14</title>
+<style>
+:root{
+  --dusk:#171533;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:var(--dusk);color:#efeaf6;font-family:var(--sans);font-weight:200;-webkit-font-smoothing:antialiased;
+  cursor:default;-webkit-tap-highlight-color:transparent}
+
+/* dusk backdrop */
+.scene{position:fixed;inset:0;overflow:hidden}
+.scene::before{ /* depth vignette */
+  content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:radial-gradient(120% 90% at 50% 38%, rgba(255,255,255,.05), transparent 55%),
+             linear-gradient(rgba(9,7,26,.35), rgba(9,7,26,0) 30%, rgba(9,7,26,.55));
+}
+
+/* warm light beams sweeping the room */
+.beam{position:absolute;top:-12%;width:2px;height:132dvh;transform-origin:50% 0;
+  background:linear-gradient(rgba(255,217,160,0), rgba(255,217,160,.10) 38%, rgba(255,217,160,.055) 72%, rgba(255,217,160,0));
+  filter:blur(2px);animation:sweep 18s ease-in-out infinite;will-change:transform}
+.beam.b1{left:16%;animation-duration:15s}
+.beam.b2{left:46%;width:3px;height:140dvh;animation-duration:21s;animation-delay:-6s}
+.beam.b3{left:74%;width:2px;animation-duration:17s;animation-delay:-11s}
+@keyframes sweep{
+  0%,100%{transform:rotate(-8deg)}
+  50%{transform:rotate(7deg)}
+}
+
+/* orbs */
+.orb{position:absolute;width:var(--s);aspect-ratio:1;z-index:2;
+  animation:flt var(--d) ease-in-out infinite alternate;animation-delay:var(--ph)}
+@keyframes flt{
+  from{transform:translateY( calc(var(--amp) * -1)) }
+  to{transform:translateY( var(--amp))}
+}
+.glass{position:absolute;inset:0;border-radius:50%;will-change:transform;transition:transform .55s cubic-bezier(.22,1,.36,1);
+  background:
+    radial-gradient(circle at 31% 24%, rgba(255,255,255,.92), rgba(255,255,255,0) 38%),
+    radial-gradient(circle at 70% 82%, rgba(0,0,0,.42), rgba(0,0,0,0) 60%),
+    radial-gradient(circle at 50% 46%, var(--c1) 0%, var(--c2) 52%, var(--c3) 100%);
+  box-shadow:
+    0 20px 60px rgba(0,0,0,.6),
+    inset -7px -10px 22px rgba(0,0,0,.28),
+    0 0 44px var(--glow);
+}
+.glass::before{content:"";position:absolute;left:16%;top:9%;width:34%;height:20%;
+  border-radius:50%;background:rgba(255,255,255,.75);filter:blur(6px);
+  transform:rotate(-18deg)}
+/* spinning specular highlight */
+.glass::after{content:"";position:absolute;inset:-14%;border-radius:50%;mix-blend-mode:screen;
+  background:conic-gradient(from 20deg, transparent 0 12%, rgba(255,255,255,.35) 22%, transparent 36%, transparent 52%, rgba(255,255,255,.14) 60%, transparent 74%);
+  filter:blur(9px);opacity:.6;animation:shimmer 9s linear infinite;pointer-events:none}
+@keyframes shimmer{to{transform:rotate(360deg)}}
+
+.orb:hover .glass{transform:translateY(-16px) scale(1.06)}
+.orb:hover{z-index:8}
+
+/* responsive floor reflections */
+.ref{position:absolute;left:50%;bottom:-8%;width:78%;aspect-ratio:4/1;transform:translateX(-50%);
+  border-radius:50%;background:radial-gradient(50% 60% at 50% 50%, var(--refc), rgba(23,21,51,0) 70%);
+  filter:blur(2px);animation:refp var(--d) ease-in-out infinite alternate;animation-delay:var(--ph)}
+@keyframes refp{from{transform:translateX(-50%) scale(.92);opacity:.5}to{transform:translateX(-50%) scale(1.08);opacity:.8}}
+.ref::before{content:"";position:absolute;left:10%;top:30%;width:80%;height:40%;border-radius:50%;
+  background:rgba(255,255,255,.05);filter:blur(4px)}
+
+/* pulse shockwave ring */
+.pulse .glass{animation:pulse .95s cubic-bezier(.22,1,.36,1)}
+@keyframes pulse{0%{box-shadow:0 20px 60px rgba(0,0,0,.6),inset -7px -10px 22px rgba(0,0,0,.28),0 0 44px var(--glow),0 0 0 0 var(--ring)}
+  100%{box-shadow:0 20px 60px rgba(0,0,0,.6),inset -7px -10px 22px rgba(0,0,0,.28),0 0 44px var(--glow),0 0 0 46px transparent}}
+
+/* still mode — everything freezes */
+body.still .orb,body.still .beam,body.still .ref,body.still .glass::after{animation-play-state:paused}
+body.still .orb .glass{transition:none}
+
+/* caption */
+.title{position:absolute;left:26px;bottom:22px;z-index:9;pointer-events:none;font-weight:100;
+  letter-spacing:.08em;font-size:clamp(.72rem,1.4vw,1rem);line-height:1.6;color:rgba(239,234,246,.85)}
+.title b{font-weight:300;opacity:.6}
+.title small{display:block;font-family:var(--mono);font-size:.56rem;letter-spacing:.38em;text-transform:uppercase;
+  margin-top:8px;color:rgba(239,234,246,.45)}
+.hint{position:absolute;right:26px;top:24px;z-index:9;pointer-events:none;text-align:right;
+  font-family:var(--mono);font-size:.54rem;letter-spacing:.3em;text-transform:uppercase;color:rgba(239,234,246,.4);
+  line-height:2.1}
+.hint i{font-style:normal;display:block}
+@media(max-width:640px){.hint{display:none}}
+@media(prefers-reduced-motion:reduce){.orb,.beam,.ref,.glass::after{animation-duration:60s!important}}
+</style>
+</head>
+<body>
+<div class="scene">
+  <div class="beam b1"></div>
+  <div class="beam b2"></div>
+  <div class="beam b3"></div>
+
+  <!-- 7 floating glass orbs: teal, amethyst, rose opal tints -->
+  <div class="orb" data-f="220.00" style="--s:clamp(120px,24vw,240px);top:16%;left:10%;--c1:#d8fbf3;--c2:#2dd4bf;--c3:#0c5d6e;--glow:rgba(45,211,191,.55);--ring:rgba(45,211,191,.5);--refc:rgba(45,211,191,.24);--d:7.5s;--ph:-1.2s;--amp:34px">
+    <i class="glass"></i><i class="ref"></i></div>
+  <div class="orb" data-f="277.18" style="--s:clamp(80px,15vw,150px);top:30%;left:40%;--c1:#f4e5ff;--c2:#a78bfa;--c3:#5b21b6;--glow:rgba(167,139,250,.55);--ring:rgba(167,139,250,.5);--refc:rgba(167,139,250,.22);--d:6.2s;--ph:-3.4s;--amp:26px">
+    <i class="glass"></i><i class="ref"></i></div>
+  <div class="orb" data-f="329.63" style="--s:clamp(54px,9vw,92px);top:60%;left:16%;--c1:#ffe4ee;--c2:#fb7185;--c3:#b21e4c;--glow:rgba(251,113,133,.5);--ring:rgba(251,113,133,.45);--refc:rgba(251,113,133,.2);--d:5.4s;--ph:-.6s;--amp:20px">
+    <i class="glass"></i><i class="ref"></i></div>
+  <div class="orb" data-f="349.23" style="--s:clamp(60px,10vw,105px);top:66%;left:58%;--c1:#dffbf6;--c2:#5eead4;--c3:#0f766e;--glow:rgba(94,234,212,.5);--ring:rgba(94,234,212,.45);--refc:rgba(94,234,212,.2);--d:8.3s;--ph:-5.1s;--amp:30px">
+    <i class="glass"></i><i class="ref"></i></div>
+  <div class="orb" data-f="392.00" style="--s:clamp(64px,11vw,118px);top:20%;left:70%;--c1:#f0e6ff;--c2:#c4b5fd;--c3:#7c3aed;--glow:rgba(196,181,253,.55);--ring:rgba(196,181,253,.5);--refc:rgba(196,181,253,.22);--d:6.8s;--ph:-2.8s;--amp:24px">
+    <i class="glass"></i><i class="ref"></i></div>
+  <div class="orb" data-f="440.00" style="--s:clamp(40px,7vw,74px);top:48%;left:82%;--c1:#ffeaf2;--c2:#fda4af;--c3:#e11d48;--glow:rgba(253,164,175,.5);--ring:rgba(253,164,175,.45);--refc:rgba(253,164,175,.18);--d:7.1s;--ph:-4.2s;--amp:18px">
+    <i class="glass"></i><i class="ref"></i></div>
+  <div class="orb" data-f="523.25" style="--s:clamp(46px,8vw,86px);top:10%;left:52%;--c1:#e8fffb;--c2:#7ff3e3;--c3:#14b8a6;--glow:rgba(127,243,227,.5);--ring:rgba(127,243,227,.45);--refc:rgba(127,243,227,.2);--d:9.2s;--ph:-7s;--amp:36px">
+    <i class="glass"></i><i class="ref"></i></div>
+</div>
+
+<div class="title"><b>Glass Orb</b> — a room of seven<br>spheres at dusk
+  <small>n°14 · tap to sing</small></div>
+<div class="hint">
+  <i>click — tone &amp; ripple</i>
+  <i>double-click — still</i>
+  <i>hover — lift</i>
+</div>
+
+<script>
+(function(){
+  var ctx=new (window.AudioContext||window.webkitAudioContext)();  // acquired on first gesture below
+  var audioReady=false;
+  var orbs=Array.prototype.slice.call(document.querySelectorAll('.orb'));
+
+  function unlock(){
+    if(audioReady)return;
+    try{if(ctx.state==='suspended')ctx.resume();}catch(e){}
+    audioReady=true;
+  }
+  window.addEventListener('pointerdown',unlock);
+
+  function ring(orb){
+    orb.classList.remove('pulse');
+    void orb.offsetWidth;          // restart the animation
+    orb.classList.add('pulse');
+  }
+  function tone(orb,dur,vol,dly){
+    var f=parseFloat(orb.getAttribute('data-f'))||440;
+    try{
+      var o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+dly;
+      o.type='sine';o.frequency.value=f;
+      o.detune.value=(Math.random()*14-7);
+      g.gain.setValueAtTime(0,t);
+      g.gain.linearRampToValueAtTime(vol,t+0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+      o.connect(g);g.connect(ctx.destination);
+      o.start(t);o.stop(t+dur+0.05);
+    }catch(e){}
+  }
+
+  // rough "neighbours" = orbs within our size-proportional radius
+  function neighbours(me){
+    var mr=me.offsetWidth/2;
+    return orbs.filter(function(o){
+      if(o===me)return false;
+      var a=me.getBoundingClientRect().left+mr, b=me.getBoundingClientRect().top+mr;
+      var or=o.offsetWidth/2;
+      var x=o.getBoundingClientRect().left+or, y=o.getBoundingClientRect().top+or;
+      var d=Math.hypot(a-x,b-y);
+      return d<mr+or+Math.max(90,mr*1.1);
+    });
+  }
+
+  orbs.forEach(function(orb){
+    orb.style.cursor='pointer';
+    var hover=false;
+    orb.addEventListener('pointerenter',function(){
+      hover=true;
+      if(audioReady)tone(orb,2.6,0.10,0);
+    });
+    orb.addEventListener('pointerleave',function(){hover=false;});
+    orb.addEventListener('dblclick',function(e){
+      e.stopPropagation();
+      document.body.classList.toggle('still');
+      document.querySelector('.title small').textContent = document.body.classList.contains('still')
+        ? 'n°14 · held still' : 'n°14 · tap to sing';
+    });
+    orb.addEventListener('click',function(e){
+      if(e.detail>1)return;         // double-click is handled above
+      unlock();
+      ring(orb);
+      tone(orb,1.8,0.22,0);
+      neighbours(orb).forEach(function(n,i){
+        setTimeout(function(){ring(n);tone(n,1.4,0.12,0);},70+i*80);
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

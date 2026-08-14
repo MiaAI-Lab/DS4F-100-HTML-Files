@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>030 · Waveform View</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: #0a0a0f;
+    color: #e8e8f0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100dvh;
+    overflow: hidden;
+  }
+
+  .wrap { display: flex; flex-direction: column; align-items: center; gap: clamp(1.2rem, 3vh, 2rem); width: min(1200px, 96vw); }
+
+  header { text-align: center; }
+  header h1 { font-size: clamp(1.3rem, 3.4vw, 2rem); font-weight: 300; letter-spacing: 0.52em; text-indent: 0.52em; }
+  header .sub { margin-top: 0.5rem; font-size: 0.6rem; letter-spacing: 0.3em; opacity: 0.5; text-transform: uppercase; }
+  header .sub::before { content: "● "; color: #34d399; } header .sub::after { content: " ●"; color: #a78bfa; }
+
+  #stage { position: relative; width: 100%; max-width: 960px; aspect-ratio: 21/9; min-height: 300px; }
+  canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+    background:
+      radial-gradient(circle at 50% 60%, rgba(52,211,153,0.08), transparent 60%),
+      radial-gradient(circle at 50% 40%, rgba(167,139,250,0.06), transparent 70%);
+    border-radius: 18px;
+  }
+
+  .controls {
+    display: flex; align-items: center; gap: clamp(0.8rem, 2vw, 1.6rem); flex-wrap: wrap; justify-content: center;
+    font-size: 0.68rem; letter-spacing: 0.2em; text-transform: uppercase;
+  }
+  .btn {
+    background: transparent; border: 1px solid rgba(232,232,240,0.35); color: #e8e8f0;
+    padding: 0.5rem 1.1rem; border-radius: 99px; cursor: pointer; font: inherit;
+    letter-spacing: 0.22em; transition: all 0.25s ease;
+  }
+  .btn:hover { border-color: #34d399; color: #34d399; box-shadow: 0 0 14px rgba(52,211,153,0.35); }
+  .btn.active { background: linear-gradient(135deg, #34d399, #a78bfa); color: #0a0a0f; border-color: transparent; font-weight: bold; }
+
+  .readouts { display: flex; gap: clamp(1.2rem, 3vw, 2.6rem); align-items: baseline; }
+  .ro { display: flex; flex-direction: column; align-items: center; }
+  .ro .val { font-size: clamp(1rem, 2vw, 1.3rem); color: #a78bfa; }
+  .ro .lbl { margin-top: 0.3rem; font-size: 0.56rem; letter-spacing: 0.24em; color: rgba(232,232,240,0.45); }
+
+  .knob-group { display: flex; align-items: center; gap: 0.7rem; }
+  .knob-wrap { position: relative; width: 46px; height: 46px; cursor: ns-resize; }
+  .knob {
+    position: absolute; inset: 4px; border-radius: 50%;
+    background: conic-gradient(from 0deg, #34d399 0deg, #a78bfa var(--deg, 90deg), #262632 var(--deg, 90deg) 360deg);
+    -webkit-mask: none;
+  }
+  .knob-ring { position: absolute; inset: 0; border-radius: 50%; }
+  .knob-inner { position: absolute; inset: 12px; border-radius: 50%; background: #0e0e15; box-shadow: inset 0 0 6px rgba(0,0,0,0.6); }
+  .knob-inner::after { content: ""; position: absolute; top: 5px; left: 50%; width: 3px; height: 7px; margin-left: -1.5px; background: #e8e8f0; border-radius: 2px; }
+
+  .space { width: 2px; background: rgba(255,255,255,0.2); }
+
+  .hint { position: fixed; right: 1.2rem; bottom: 1rem; font-size: 0.54rem; letter-spacing: 0.24em; opacity: 0.4; }
+  @media (max-width: 560px) {
+    body { justify-content: flex-start; overflow: auto; padding-top: 2rem; }
+    #stage { aspect-ratio: 1/1; min-height: 260px; }
+    .knob-group { order: 3; }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>WAVEFORM</h1>
+    <p class="sub">anal tone generator · no media needed</p>
+  </header>
+
+  <div id="stage"><canvas id="vis"></canvas></div>
+
+  <div class="controls">
+    <button class="btn active" id="playBtn">▶ play</button>
+    <button class="btn" id="modeBtn">mode · bars</button>
+    <div class="knob-group">
+      <div class="knob-wrap" id="knobWrap"><div class="knob" id="knob"></div><div class="knob-inner"></div></div>
+      <span id="knobLabel">warmth</span>
+    </div>
+    <div class="readouts">
+      <div class="ro"><div class="val" id="bpmVal">110</div><div class="lbl">BPM</div></div>
+      <div class="ro"><div class="val" id="barVal">64</div><div class="lbl">BARS</div></div>
+    </div>
+  </div>
+</div>
+<div class="hint">click canvas to add an arp voice · space toggles visibility mode</div>
+<script>
+(() => {
+  'use strict';
+  const canvas = document.getElementById('vis');
+  const ctx = canvas.getContext('2d');
+  const playBtn = document.getElementById('playBtn');
+  const modeBtn = document.getElementById('modeBtn');
+  const bpmVal = document.getElementById('bpmVal');
+  const barVal = document.getElementById('barVal');
+  const knobWrap = document.getElementById('knobWrap');
+  const knob = document.getElementById('knob');
+  const knobLabel = document.getElementById('knobLabel');
+
+  let W = 0, H = 0, dpr = 1;
+
+  /* ---------- audio state ---------- */
+  let audio = null;          // AudioContext
+  let master = null;
+  let analyser = null;
+  let lpFilter = null;
+  let playing = false;
+  let scheduler = null;
+  let step = 0;
+  let nextStepTime = 0;
+  let warm = 0.55;           // 0..1 knob -> filter cutoff
+
+  const BPM = 110;
+  const SPB = 60 / BPM;      // seconds per beat
+  const STEP16 = SPB / 4;    // sixteenth-note step
+
+  // melody pools (minor pentatonic-ish)
+  const bassNotes = [55, 55, 65.4, 49, 55, 58.3, 49, 61.7];   // A pentatonic
+  const arpNotes = [220, 261.6, 329.6, 392, 440, 523.3, 329.6, 261.6, 440, 392, 329.6, 523.3, 261.6, 440, 392, 329.6];
+
+  function initAudio() {
+    if (audio) return;
+    audio = new AudioContext();
+    master = audio.createGain();
+    master.gain.value = 0.85;
+    analyser = audio.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.7;
+    lpFilter = audio.createBiquadFilter();
+    lpFilter.type = 'lowpass';
+    lpFilter.frequency.value = 7000;
+    lpFilter.Q.value = 0.4;
+    master.connect(lpFilter);
+    lpFilter.connect(analyser);
+    analyser.connect(audio.destination);
+  }
+
+  function tone(freq, dur, type, vol, when) {
+    const t = when || audio.currentTime;
+    const o = audio.createOscillator();
+    const g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + Math.min(dur * 0.3, 0.02));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  function noise(dur, when) {
+    const t = when || audio.currentTime;
+    if (!noiseBuffer) {
+      noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+      const d = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = audio.createBufferSource();
+    src.buffer = noiseBuffer;
+    const f = audio.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 6000;
+    const g = audio.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.05, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start(t); src.stop(t + dur + 0.05);
+  }
+  let noiseBuffer = null;
+
+  function scheduleStep(s) {
+    const t = s * STEP16;
+    const beat = s % 16;
+    // kick on quarter beats
+    if (beat % 4 === 0) {
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(150, t);
+      o.frequency.exponentialRampToValueAtTime(42, t + 0.09);
+      g.gain.setValueAtTime(0.6, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      o.connect(g); g.connect(master);
+      o.start(t); o.stop(t + 0.25);
+    }
+    // bass on eighths
+    if (beat % 2 === 0) {
+      const n = bassNotes[((s / 2) | 0) % bassNotes.length];
+      tone(n, STEP16 * 1.6, 'triangle', 0.16, t);
+      tone(n / 2, STEP16 * 1.9, 'sine', 0.2, t);
+    }
+    // pad chord every 8
+    if (beat % 8 === 0) {
+      const root = [55, 65.4, 82.4][(((s / 8) | 0) % 3) * 1] || 55;
+      [root, root * 1.5, root * 2].forEach((f, i) => tone(f * 2, STEP16 * 5, 'sawtooth', 0.045, t + i * 0.02));
+    }
+    // hats
+    if (beat % 2 === 1) noise(0.04, t);
+    if (beat % 4 === 2) noise(0.03, t + STEP16 * 0.5);
+  }
+
+  function schedulerLoop() {
+    if (!playing) return;
+    audio.resume();
+    while (nextStepTime < audio.currentTime + 0.12) {
+      scheduleStep(step);
+      nextStepTime += STEP16;
+      step++;
+    }
+  }
+
+  function startScheduler() {
+    step = 0;
+    nextStepTime = audio.currentTime + 0.08;
+    scheduler = setInterval(schedulerLoop, 25);
+  }
+  function stopScheduler() {
+    clearInterval(scheduler);
+    scheduler = null;
+  }
+
+  /* ---------- canvas ---------- */
+  let bars = 64;
+  const peakCaps = [];
+  const barEnergy = [];
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = canvas.getBoundingClientRect();
+    W = rect.width; H = rect.height;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bars = Math.max(24, Math.min(128, Math.round(W / 14)));
+    barVal.textContent = bars;
+    while (peakCaps.length < bars) peakCaps.push(0);
+    while (barEnergy.length < bars) barEnergy.push(0);
+    peakCaps.length = bars;
+    barEnergy.length = bars;
+  }
+
+  const freq = new Uint8Array(256);
+
+  function draw() {
+    let spectrum; let bins;
+    if (playing && analyser) {
+      analyser.getByteFrequencyData(freq);
+      spectrum = freq;
+      bins = freq.length;
+    } else {
+      spectrum = null;
+      bins = 256;
+    }
+
+    ctx.clearRect(0, 0, W, H);
+    const mode = modeBtn.dataset.mode || 'bars';
+
+    if (mode === 'radial') {
+      const cx = W / 2, cy = H / 2;
+      const R = Math.min(W, H) * 0.34;
+      const step = (Math.PI * 2) / bars;
+      const phase = performance.now() / 1000 * 0.15;
+      for (let i = 0; i < bars; i++) {
+        const v = spectrum ? (spectrum[Math.floor(i * bins / bars)] / 255) : 0;
+        const target = v * (H * 0.15);
+        barEnergy[i] += (target - barEnergy[i]) * 0.18;
+        const r0 = R - barEnergy[i];
+        const a = i * step + phase;
+        const x0 = cx + Math.cos(a) * (R - 4);
+        const y0 = cy + Math.sin(a) * (R - 4);
+        const x1 = cx + Math.cos(a) * (R - barEnergy[i]);
+        const y1 = cy + Math.sin(a) * (R - barEnergy[i]);
+        const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+        grad.addColorStop(0, 'rgba(167,139,250,0.9)');
+        grad.addColorStop(1, 'rgba(52,211,153,0.9)');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = Math.max(2, (360 / bars) * 0.7);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+        // peak cap
+        if (barEnergy[i] > peakCaps[i]) peakCaps[i] = barEnergy[i];
+        peakCaps[i] *= 0.984;
+        const px = cx + Math.cos(a) * (R - peakCaps[i]);
+        const py = cy + Math.sin(a) * (R - peakCaps[i]);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(px, py, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // sun
+      const sun = ctx.createRadialGradient(cx, cy, 0, cx, cy, 42);
+      sun.addColorStop(0, 'rgba(255,255,255,0.55)');
+      sun.addColorStop(0.4, 'rgba(52,211,153,0.28)');
+      sun.addColorStop(1, 'rgba(167,139,250,0)');
+      ctx.fillStyle = sun;
+      ctx.beginPath(); ctx.arc(cx, cy, 42, 0, Math.PI * 2); ctx.fill();
+    } else {
+      const gap = 6;
+      const bw = (W - gap * (bars - 1)) / bars;
+      for (let i = 0; i < bars; i++) {
+        const v = spectrum ? (spectrum[Math.floor(i * bins / bars)] / 255) : 0;
+        const target = v * H * 0.44;
+        barEnergy[i] += (target - barEnergy[i]) * 0.2;
+        const bh = barEnergy[i];
+        const x = i * (bw + gap);
+        // mirrored bars
+        const gT = ctx.createLinearGradient(0, H / 2 - bh, 0, H / 2);
+        gT.addColorStop(0, 'rgba(52,211,153,0.95)');
+        gT.addColorStop(1, 'rgba(167,139,250,0.95)');
+        ctx.fillStyle = gT;
+        ctx.fillRect(x, H / 2 - bh, bw, bh);
+        ctx.fillRect(x, H / 2, bw, bh);
+        // peak caps
+        if (bh > peakCaps[i]) peakCaps[i] = bh;
+        peakCaps[i] *= 0.985;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x, H / 2 - peakCaps[i] - 3, bw, 2);
+        ctx.fillRect(x, H / 2 + peakCaps[i] + 3, bw, 2);
+      }
+    }
+    requestAnimationFrame(draw);
+  }
+
+  /* ---------- transport ---------- */
+  function togglePlay() {
+    initAudio();
+    audio.resume();
+    playing = !playing;
+    playBtn.textContent = playing ? '❚❚ pause' : '▶ play';
+    playBtn.classList.toggle('active', playing);
+    if (playing) startScheduler(); else stopScheduler();
+  }
+
+  modeBtn.addEventListener('click', () => {
+    modeBtn.dataset.mode = modeBtn.dataset.mode === 'radial' ? 'bars' : 'radial';
+    modeBtn.textContent = 'mode · ' + (modeBtn.dataset.mode === 'radial' ? 'radial' : 'bars');
+  });
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); modeBtn.click(); }
+  });
+
+  function spawnArp() {
+    if (!playing) return;
+    const start = audio.currentTime + 0.02;
+    for (let i = 0; i < 8; i++) {
+      tone(arpNotes[Math.floor(Math.random() * arpNotes.length)] * 2, 0.18, 'sine', 0.08, start + i * 0.06);
+    }
+  }
+  canvas.addEventListener('click', spawnArp);
+
+  /* warmth knob */
+  function setKnob(v) {
+    warm = Math.max(0, Math.min(1, v));
+    const deg = Math.round(warm * 260);
+    knob.style.setProperty('--deg', deg + 'deg');
+    if (lpFilter) lpFilter.frequency.value = 400 + warm * 11600;
+    knobLabel.textContent = 'warmth ' + (warm > 0.75 ? 'dark' : warm > 0.4 ? 'balanced' : 'bright');
+  }
+  (function knobDrag() {
+    let dragging = false, startY = 0, startWarm = 0;
+    knobWrap.addEventListener('pointerdown', e => { dragging = true; startY = e.clientY; startWarm = warm; knobWrap.setPointerCapture(e.pointerId); });
+    knobWrap.addEventListener('pointermove', e => { if (dragging) setKnob(startWarm - (e.clientY - startY) * 0.004); });
+    knobWrap.addEventListener('pointerup', () => { dragging = false; });
+    knobWrap.addEventListener('wheel', e => { e.preventDefault(); setKnob(warm + (e.deltaY > 0 ? -0.05 : 0.05)); });
+  })();
+
+  window.addEventListener('resize', resize);
+  resize();
+  setKnob(0.55);
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

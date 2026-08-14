@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>058 · kaleidoscope — seize the brush</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#060509;color:#89e5c0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  canvas{position:fixed;inset:0;width:100vw;height:100dvh;display:block;cursor:crosshair;touch-action:none}
+  #ui{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;font-size:11px;letter-spacing:.1em;color:#8f9271;max-width:96vw}
+  .ctl{display:flex;align-items:center;gap:8px;background:rgba(6,5,9,.55);border:1px solid rgba(137,229,192,.22);border-radius:20px;padding:6px 12px 6px 14px;backdrop-filter:blur(4px)}
+  .ctl label{color:#89e5c0;white-space:nowrap}
+  input[type=range]{accent-color:#3fd9a0;width:96px;height:12px;cursor:pointer}
+  input[type=range]:focus-visible{outline:1px solid #3fd9a0;outline-offset:4px}
+  .val{color:#fff;min-width:26px;text-align:right}
+  button{background:rgba(6,5,9,.55);border:1px solid rgba(137,229,192,.3);color:#89e5c0;border-radius:18px;padding:6px 14px;font-family:inherit;font-size:11px;letter-spacing:.14em;cursor:pointer;transition:background .3s,color .3s,box-shadow .3s}
+  button:hover{background:rgba(63,217,160,.16);color:#fff;box-shadow:0 0 14px rgba(63,217,160,.35)}
+  button:focus-visible{outline:1px solid #3fd9a0;outline-offset:4px}
+  #cap{position:fixed;left:22px;bottom:18px;z-index:2;font-size:12px;letter-spacing:.2em;color:#7a6f62;pointer-events:none}
+  #cap b{color:#3fd9a0;font-weight:400}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <div class="ctl"><label>symmetry</label><input type="range" id="sym" min="2" max="16" value="8"><span class="val" id="symV">8</span></div>
+  <div class="ctl"><label>speed</label><input type="range" id="spd" min="1" max="100" value="45"><span class="val" id="spdV">45</span></div>
+  <div class="ctl"><label>hue</label><input type="range" id="hue" min="0" max="359" value="150"><span class="val" id="hueV">150</span></div>
+  <button id="pause" type="button">pause</button>
+</div>
+<div id="cap">KALEIDOSCOPE — <b>click &amp; drag</b> to seize the brush</div>
+<script>
+"use strict";
+const cv=document.getElementById("c"),ctx=cv.getContext("2d");
+const symEl=document.getElementById("sym"),symV=document.getElementById("symV");
+const spdEl=document.getElementById("spd"),spdV=document.getElementById("spdV");
+const hueEl=document.getElementById("hue"),hueV=document.getElementById("hueV");
+const pauseBtn=document.getElementById("pause");
+let W=0,H=0,DPR=1,N=8,speed=45,hue=150,paused=false,userDraw=false;
+let brush={x:0,y:0,tx:0,ty:0,phase:0};
+let genColor=150,gen=0,genT=0;
+let last=performance.now();
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+"px";cv.style.height=H+"px";
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  brush.x=brush.tx=W*.5;brush.y=brush.ty=H*.5;
+  ctx.fillStyle="#060509";ctx.fillRect(0,0,W,H);
+}
+function resetGeneration(){
+  if(!paused){
+    ctx.fillStyle="rgba(6,5,9,0.2)";ctx.fillRect(0,0,W,H);
+    ctx.fillStyle="#060509";ctx.beginPath();ctx.arc(brush.x,brush.y,3,0,6.283);ctx.fill();
+  }
+  genColor=Math.random()*360;
+  genT=0;gen++;
+}
+function perlin(x,y){/* cheap value noise for wandering */
+  const n=Math.sin(x*12.9898+y*78.233)*43758.5453;
+  return n-Math.floor(n);
+}
+function frame(now){
+  const t=now/1000,dt=Math.min((now-last)/16.7,3);last=now;
+  if(!paused){
+    genT+=dt;
+    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
+    // slow whole-assembly rotation
+    const rot=t*.06;
+    // evolve brush: noise path
+    const s=speed/45;
+    if(!userDraw){
+      brush.tx+=Math.sin(t*0.35*rot*4+brush.phase)*1.8*s;
+      brush.ty+=Math.cos(t*0.29*rot*4+brush.phase*1.7)*1.8*s;
+      brush.phase+=.012*s;
+      const tx=W/2+Math.sin(Math.sin(t*.23+gen)+t*.11)*Math.min(W,H)*.32;
+      const ty=H/2+Math.cos(Math.cos(t*.19+gen)+t*.13)*Math.min(W,H)*.32;
+      brush.tx+= (tx-brush.x)*.004*s; brush.ty+=(ty-brush.y)*.004*s;
+    }
+    brush.x+=(brush.tx-brush.x)*.09;brush.y+=(brush.ty-brush.y)*.09;
+    // draw mirrored
+    ctx.globalCompositeOperation="lighter";
+    const cx=W/2,cy=H/2;
+    for(let i=0;i<N;i++){
+      const a=i*(Math.PI*2/N);
+      ctx.save();
+      ctx.translate(cx,cy);
+      ctx.rotate(a+rot);
+      if(N%2===0&&i%2===1)ctx.scale(1,-1);
+      const h=(hue+genColor+gen*47+i*360/N*.4)%360;
+      const r=Math.max(8,Math.min(26,16+Math.sin(t*2+i)*6));
+      ctx.fillStyle="hsla("+h+",85%,"+(58+Math.sin(t*3+i*1.3)*14)+"%,0.55)";
+      ctx.beginPath();ctx.arc(brush.x-cx,brush.y-cy,r,0,6.283);ctx.fill();
+      ctx.fillStyle="hsla("+((h+24)%360)+",90%,82%,0.9)";
+      ctx.beginPath();ctx.arc(brush.x-cx,brush.y-cy,r*.32,0,6.283);ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation="source-over";
+    ctx.restore();
+    if(genT>10 && !userDraw)resetGeneration();
+  }
+  requestAnimationFrame(frame);
+}
+cv.addEventListener("pointerdown",e=>{userDraw=true;brush.tx=e.clientX;brush.ty=e.clientY;cv.setPointerCapture(e.pointerId);});
+cv.addEventListener("pointermove",e=>{if(userDraw){brush.tx=e.clientX;brush.ty=e.clientY;}});
+window.addEventListener("pointerup",()=>{userDraw=false;});
+symEl.addEventListener("input",()=>{N=+symEl.value;symV.textContent=symEl.value;});
+spdEl.addEventListener("input",()=>{speed=+spdEl.value;spdV.textContent=spdEl.value;});
+hueEl.addEventListener("input",()=>{hue=+hueEl.value;hueV.textContent=hueEl.value;});
+pauseBtn.addEventListener("click",()=>{paused=!paused;pauseBtn.textContent=paused?"resume":"pause";});
+window.addEventListener("keydown",e=>{if(e.code==="Space"){e.preventDefault();paused=!paused;pauseBtn.textContent=paused?"resume":"pause";}});
+window.addEventListener("resize",resize);
+resize();requestAnimationFrame(frame);
+</script>
+</body>
+</html>

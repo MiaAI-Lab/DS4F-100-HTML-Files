@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>086 — Coaster Ride</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#2e2357;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  canvas#c{position:fixed;inset:0;display:block;cursor:crosshair}
+  .hud{position:fixed;left:18px;top:14px;z-index:5;pointer-events:none}
+  .hud h1{font-size:14px;letter-spacing:.34em;color:#ffd9a0;font-weight:600}
+  .hud p{font-size:9px;letter-spacing:.24em;color:rgba(255,217,160,.55);margin-top:5px}
+  .readout{position:fixed;right:18px;top:14px;z-index:5;text-align:right;pointer-events:none;font-size:10px;letter-spacing:.18em;color:rgba(255,217,160,.8)}
+  .readout b{display:block;font-size:13px;color:#fff3d6}
+  .bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:5;display:flex;gap:10px;align-items:center;padding:10px 16px;border-radius:16px;background:rgba(16,12,38,.55);border:1px solid rgba(255,217,160,.22);backdrop-filter:blur(8px);flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 32px)}
+  .bar button{font:inherit;font-size:10px;letter-spacing:.18em;color:#ffd9a0;background:transparent;border:1px solid rgba(255,217,160,.4);border-radius:999px;padding:8px 14px;cursor:pointer;transition:transform .25s cubic-bezier(.2,1.8,.4,1),background .25s,border-color .25s}
+  .bar button:hover{background:rgba(255,217,160,.14);border-color:#ffd9a0;transform:translateY(-1px)}
+  .bar button:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(255,217,160,.45)}
+  .bar button.on{background:#ffd9a0;color:#2e2357;border-color:#ffd9a0}
+  .bar .lb{font-size:9px;letter-spacing:.22em;color:rgba(255,217,160,.55)}
+  .bar input[type=range]{width:110px;accent-color:#ff9e5e;cursor:pointer}
+  .bar .rl{font-size:10px;color:#ffd9a0;min-width:40px;text-align:right}
+  @media(max-width:560px){.bar{gap:7px;padding:9px 10px}.bar input[type=range]{width:86px}}
+  noscript{position:fixed;inset:auto 0 44px 0;text-align:center;color:#ffd9a0;font-size:11px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud"><h1>COASTER RIDE</h1><p>086 · dusk line · drag the track</p></div>
+<div class="readout"><b id="vel">0.0</b>KM/H<span id="mode"></span></div>
+<div class="bar" role="toolbar" aria-label="controls">
+  <button id="launch">LAUNCH</button>
+  <button id="loop">LOOP OFF</button>
+  <button id="invert">REVERSE OFF</button>
+  <button id="pts">POINTS ON</button>
+  <span class="lb">SPEED</span><input id="spd" type="range" min="10" max="300" value="100"><span class="rl" id="spdval">1.0×</span>
+</div>
+<noscript>Enable JavaScript to ride.</noscript>
+<script>
+"use strict";
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';cx.setTransform(DPR,0,0,DPR,0,0);buildTrack();}
+addEventListener('resize',resize);
+
+/* ---------- world mapping & control points (normalized) ---------- */
+const margin={l:0.05,t:0.10,r:0.05,b:0.16};
+function mx(n){return margin.l*W+n*(W-margin.l*W-margin.r*W);}
+function my(n){return margin.t*H+n*(H-margin.t*H-margin.b*H);}
+let points=[
+ [0.030,0.800],[0.095,0.620],[0.165,0.245],[0.280,0.545],
+ [0.395,0.300],[0.500,0.620],[0.605,0.280],[0.710,0.590],
+ [0.815,0.350],[0.910,0.615],[0.970,0.760]
+];
+let showPts=true,closed=false,inverted=false,launched=false;
+
+/* ---------- spline sampling ---------- */
+let xs=[],ys=[],cum=[],total=0,N=0;
+function buildTrack(){
+  const n=points.length;
+  N=Math.max(240,Math.min(1000,Math.round(n*70)));
+  xs=new Array(N+1);ys=new Array(N+1);cum=new Array(N+1);
+  const seg=closed?n:n-1;
+  let acc=0;cum[0]=0;
+  for(let i=0;i<=N;i++){
+    const u=i*(seg)/N;
+    const segI=Math.floor(u);
+    const t=u-segI;
+    const i0=((segI-1)%n+n)%n,i1=(segI)%n,i2=(segI+1)%n,i3=(segI+2)%n;
+    const px=cm([points[i0][0],points[i1][0],points[i2][0],points[i3][0]],t);
+    const py2=cm([points[i0][1],points[i1][1],points[i2][1],points[i3][1]],t);
+    xs[i]=mx(px);ys[i]=my(py2);
+    if(i>0){acc+=Math.hypot(xs[i]-xs[i-1],ys[i]-ys[i-1]);}
+    cum[i]=acc;
+  }
+  total=cum[N];
+}
+function cm(v,t){const t2=t*t,t3=t2*t;return .5*((2*v[1])+(-v[0]+v[2])*t+ (2*v[0]-5*v[1]+4*v[2]-v[3])*t2+(-v[0]+3*v[1]-3*v[2]+v[3])*t3);}
+function ptAt(s,o){
+  if(s<=0){o[0]=xs[0];o[1]=ys[0];return 0;}
+  if(s>=total){o[0]=xs[N];o[1]=ys[N];return N;}
+  let lo=0,hi=N;
+  while(hi-lo>1){const mid=(lo+hi)>>1;if(cum[mid]<=s)lo=mid;else hi=mid;}
+  const d=cum[hi]-cum[lo]||1, t=(s-cum[lo])/d;
+  o[0]=xs[lo]+(xs[hi]-xs[lo])*t;o[1]=ys[lo]+(ys[hi]-ys[lo])*t;
+  return lo;
+}
+const EPS=5, bufA={x:0,y:0},bufB={x:0,y:0},bufC={x:0,y:0},bufD={x:0,y:0};
+function slopeAt(s){ptAt(s-EPS,bufA);ptAt(s+EPS,bufB);const dx=bufB.x-bufA.x,dy=bufB.y-bufA.y;const L=Math.hypot(dx,dy)||1;return dy/L;}
+function angleAt(s){ptAt(s+EPS,bufA);ptAt(s-EPS,bufB);return Math.atan2(bufA.y-bufB.y,bufA.x-bufB.x);}
+
+/* ---------- car ---------- */
+let s=0,v=0;const G=1500*(H/800);
+function launch(){
+  s=0;
+  let need=0;
+  for(let i=0;i<=N;i++){const d=ys[0]-ys[i];if(d>need)need=d;}
+  need=Math.max(need,1);
+  v=Math.sqrt(2*need*G*1.02)*(inverted?-1:1);
+}
+let last=performance.now();
+function tick(now){
+  const dt=Math.min(0.05,Math.max(0.0001,(now-last)/1000));last=now;
+  const tScale=spd/100;
+  const tt=dt*tScale;
+  if(launched){
+    let sl=slopeAt(s);
+    v+= (-G*sl)*tt;
+    v*=Math.pow(0.9992,tt*60);
+    s+= v*tt;
+    if(!closed){if(s<0)s=0;if(s>total)s=total;if(s<=0||s>=total){v=0;launched=false;}}
+    else{s=((s%total)+total)%total;}
+  }
+  draw(now);
+  requestAnimationFrame(tick);
+}
+/* ---------- drawing ---------- */
+const cam={x:0,y:0};
+const ghost=[];
+function draw(now){
+  const t=now/1000;
+  /* sky */
+  const sky=cx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,'#2e2357');
+  sky.addColorStop(0.55,'#6d3c78');
+  sky.addColorStop(0.82,'#ff8e5e');
+  sky.addColorStop(0.87,'#ffb37e');
+  sky.addColorStop(1,'#201631');
+  cx.fillStyle=sky;cx.fillRect(0,0,W,H);
+  /* twinkling stars in upper half */
+  cx.fillStyle='rgba(255,244,214,.85)';
+  for(let i=0;i<26;i++){
+    const sx=((i*61+11)%1000)/1000*W, sy=((i*137+29)%600)/600*H*0.55;
+    const a=0.5+0.5*Math.sin(t*2+i*1.7);
+    cx.globalAlpha=0.35+0.65*a;cx.beginPath();cx.arc(sx,sy,1,0,7);cx.fill();cx.globalAlpha=1;
+  }
+  /* ground & horizon */
+  const gY=H*0.86;
+  const grd=cx.createLinearGradient(0,gY,0,H);
+  grd.addColorStop(0,'#3a2440');grd.addColorStop(0.3,'#2a1b36');grd.addColorStop(1,'#171020');
+  cx.fillStyle=grd;cx.fillRect(0,gY,W,H-gY);
+  cx.globalAlpha=1;
+  /* dusk sun + haze */
+  const sunX=W*0.78+cam.x*0.12,sunY=gY-14;
+  let rg=cx.createRadialGradient(sunX,sunY,2,sunX,sunY,140);
+  rg.addColorStop(0,'rgba(255,236,190,1)');rg.addColorStop(0.25,'rgba(255,190,120,.55)');rg.addColorStop(1,'rgba(255,150,90,0)');
+  cx.fillStyle=rg;cx.beginPath();cx.arc(sunX,sunY,140,0,7);cx.fill();
+  rg=cx.createRadialGradient(sunX,sunY,0,sunX,sunY,46);
+  rg.addColorStop(0,'#fff7e0');rg.addColorStop(1,'rgba(255,196,130,0)');
+  cx.fillStyle=rg;cx.beginPath();cx.arc(sunX,sunY,46,0,7);cx.fill();
+  /* skyline silhouette with lit windows */
+  cx.save();
+  let bx=-18+cam.x*0.15, i=0;
+  while(bx<W+20){
+    const bw=20+((i*97)%60), bh=40+((i*53)%110);
+    const bX=bx, bY=gY-bh;
+    cx.fillStyle='#251a33';cx.fillRect(bX,bY,bw,bh+2);
+    for(let wy=0;wy<innerRows(bh);wy++)
+      for(let wx=0;wx<Math.floor(bw/9);wx++){
+        if(((i*13+wx*(wy+3))%7)<2){ // lit windows, probabilistically
+          cx.fillStyle='rgba(255,216,160,.9)';
+          cx.fillRect(bX+6+wx*9,bY+8+wy*11,3,5);
+        }
+      }
+    bx+=bw+6; i++;
+  }
+  cx.restore();
+  /* camera drift */
+  let pxc,pyc; // car pos
+  if(launched){ptAt(s,bufA);pxc=bufA.x;pyc=bufA.y;}else{pxc=xs[0];pyc=ys[0];}
+  const tx=Math.max(-W*0.14,Math.min(W*0.14,(pxc-W*0.5)*0.35));
+  const ty=Math.max(-H*0.08,Math.min(H*0.08,(pyc-H*0.46)*0.3));
+  cam.x+=(tx-cam.x)*0.04;cam.y+=(ty-cam.y)*0.04;
+  cx.save();cx.translate(-cam.x,-cam.y);
+  /* supports */
+  cx.lineWidth=2;
+  for(let i=6;i<N;i+=14){
+    const x=xs[i],y=ys[i];
+    if(y>gY-6)continue;
+    cx.strokeStyle='rgba(40,34,60,.9)';cx.beginPath();cx.moveTo(x,y+4);cx.lineTo(x,gY);cx.stroke();
+    const rg=cx.createRadialGradient(x,y+3,0,x,y+3,8);
+    rg.addColorStop(0,'rgba(255,230,170,.85)');rg.addColorStop(1,'rgba(255,180,90,0)');
+    cx.fillStyle=rg;cx.beginPath();cx.arc(x,y+3,8,0,7);cx.fill();
+  }
+  /* track ribbon */
+  drawRibbon(9,'#3f3f46',0);
+  drawRibbon(5,'#6b7280',0);
+  drawRibbon(2,'#a3a0ac',0);
+  /* ghosts */
+  for(let g=0;g<ghost.length;g++){
+    const gg=ghost[g];cx.save();
+    cx.translate(gg.x,gg.y);cx.rotate(gg.a);
+    ctxGhost(gg.alpha);
+    cx.restore();
+  }
+  /* car */
+  if(launched){
+    ptAt(s,bufA);
+    ghost.push({x:bufA.x,y:bufA.y,a:angleAt(s),alpha:0.28});
+    if(ghost.length>9)ghost.shift();
+    for(const gg of ghost)gg.alpha*=0.88;
+  }
+  cx.save();
+  ptAt(s,bufA);
+  let ang=angleAt(s);
+  if(v<0)ang+=Math.PI;
+  cx.translate(bufA.x,bufA.y);cx.rotate(ang);
+  carBody();
+  cx.restore();
+  cx.restore();
+  /* vignette */
+  const vg=cx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.35,W/2,H/2,Math.max(W,H)*0.75);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(10,6,24,.55)');
+  cx.fillStyle=vg;cx.fillRect(0,0,W,H);
+  velEl.textContent=(Math.abs(v)*0.21).toFixed(1);
+}
+function innerRows(bh){return Math.max(1,Math.floor(bh/13));}
+function ctxGhost(alpha){
+  cx.fillStyle='rgba(240,90,70,'+alpha+')';
+  cx.beginPath();cx.roundRect(-13,-6,26,12,5);cx.fill();
+}
+function carBody(){
+  const len=26;cx.lineJoin='round';
+  cx.fillStyle='#a02128';cx.beginPath();cx.roundRect(-len/2,-7,len,12,4);cx.fill();
+  cx.fillStyle='#2a2233';cx.roundRect(-len/2+2,-4,6,6,2);cx.fill(); // window block
+  cx.fillStyle='rgba(255,255,255,.35)';cx.roundRect(len/2-8,-5,4,4,2);cx.fill(); // windshield
+  cx.fillStyle='#1d1520';
+  cx.beginPath();cx.arc(-len/2+3,6,3,0,7);cx.arc(len/2-4,6,3,0,7);cx.fill();
+  /* headlight glow */
+  const rg=cx.createRadialGradient(len/2,-3,0,len/2,-3,16);
+  rg.addColorStop(0,'rgba(255,244,210,.8)');rg.addColorStop(1,'rgba(255,220,150,0)');
+  cx.fillStyle=rg;cx.beginPath();cx.arc(len/2,-3,16,0,7);cx.fill();
+}
+function drawRibbon(w,color,off){
+  const R=cx;
+  const half=w/2;
+  const Ls=[],Rs=[];
+  for(let i=0;i<=N;i++){
+    const x=xs[i],y=ys[i];
+    let a;
+    if(i===0)a=Math.atan2(ys[1]-ys[0],xs[1]-xs[0]);
+    else if(i===N)a=Math.atan2(ys[N]-ys[N-1],xs[N]-xs[N-1]);
+    else a=Math.atan2(ys[i+1]-ys[i-1],xs[i+1]-xs[i-1]);
+    const nx=-Math.sin(a)*(half+off),ny=Math.cos(a)*(half+off);
+    Ls.push([x-nx,y-ny]);Rs.push([x+nx,y+ny]);
+  }
+  R.fillStyle=color;R.beginPath();
+  R.moveTo(Ls[0][0],Ls[0][1]);
+  for(let i=1;i<=N;i++)R.lineTo(Ls[i][0],Ls[i][1]);
+  for(let i=N;i>=0;i--)R.lineTo(Rs[i][0],Rs[i][1]);
+  R.closePath();R.fill();
+}
+/* ---------- control points ---------- */
+let dragging=-1;
+cv.addEventListener('pointerdown',e=>{
+  const p={x:(e.clientX-margin.l*W)/(W-margin.l*W-margin.r*W),y:(e.clientY-margin.t*H)/(H-margin.t*H-margin.b*H)};
+  for(let i=0;i<points.length;i++){
+    if(Math.hypot(mx(points[i][0])-e.clientX,my(points[i][1])-e.clientY)<22){dragging=i;cv.setPointerCapture(e.pointerId);return;}
+  }
+});
+cv.addEventListener('pointermove',e=>{
+  if(dragging>=0){
+    points[dragging][0]=Math.max(0.002,Math.min(0.998,(e.clientX-margin.l*W)/(W-margin.l*W-margin.r*W)));
+    points[dragging][1]=Math.max(0.002,Math.min(0.90,(e.clientY-margin.t*H)/(H-margin.t*H-margin.b*H)));
+    buildTrack();
+  }
+});
+cv.addEventListener('pointerup',()=>{dragging=-1;});
+/* ---------- ui ---------- */
+const spd=100;
+const $=id=>document.getElementById(id);
+const velEl=$('vel');
+let speed=100;
+$('spd').addEventListener('input',e=>{speed=+e.target.value;$('spdval').textContent=(speed/100).toFixed(1)+'×';});
+$('launch').addEventListener('click',()=>{launched=true;launch();});
+$('loop').addEventListener('click',e=>{
+  closed=!closed;e.target.textContent='LOOP '+(closed?'ON':'OFF');e.target.classList.toggle('on',closed);buildTrack();
+  if(launched&&closed){s=((s%total)+total)%total;}
+});
+$('invert').addEventListener('click',e=>{
+  inverted=!inverted;e.target.textContent='REVERSE '+(inverted?'ON':'OFF');e.target.classList.toggle('on',inverted);
+  if(launched){v=-v;}
+});
+$('pts').addEventListener('click',e=>{
+  showPts=!showPts;e.target.textContent='POINTS '+(showPts?'ON':'OFF');e.target.classList.toggle('on',showPts);
+});
+/* control point dots drawn over cam space */
+window.addEventListener('load',()=>{resize();buildTrack();last=performance.now();requestAnimationFrame(tick);});
+</script>
+</body>
+</html>

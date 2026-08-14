@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>023 Jelly Physics — soft body play</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:#bfe9d8;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:#5b4636}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+#brand{position:fixed;top:20px;left:22px;z-index:5;font-weight:800;letter-spacing:.03em;font-size:15px;color:#5b4636}
+#brand small{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:rgba(91,70,54,.6);font-weight:400;margin-top:3px}
+#hint{position:fixed;top:20px;right:22px;z-index:5;text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:rgba(91,70,54,.55);line-height:1.9}
+#controls{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:6;display:flex;gap:10px;padding:9px 11px;background:#5b4636;border-radius:99px;box-shadow:0 10px 24px rgba(91,70,54,.35)}
+#controls button{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-weight:700;font-size:13px;color:#fff8ef;background:transparent;border:none;border-radius:99px;padding:8px 18px;cursor:pointer;transition:all .18s ease;letter-spacing:.02em}
+#controls button:hover{background:rgba(255,255,255,.18);transform:translateY(-1px)}
+#controls button:active{transform:translateY(0) scale(.96)}
+#controls .sep{width:1px;background:rgba(255,255,255,.22);margin:4px 2px}
+#count{position:fixed;bottom:22px;right:22px;z-index:5;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.12em;color:rgba(91,70,54,.65);text-align:right;line-height:1.8}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="brand">jelly physics<small>023 — soft body playground</small></div>
+<div id="hint">click — spawn<br>drag — grab<br>double-click — burst<br>keys s / b / c</div>
+<div id="controls">
+  <button id="bSpawn" type="button">spawn</button>
+  <button id="bBig" type="button">big one</button>
+  <span class="sep" aria-hidden="true"></span>
+  <button id="bClear" type="button">shake / clear</button>
+</div>
+<div id="count">0 blobs</div>
+<script>
+(() => {
+"use strict";
+const cv = document.getElementById('stage');
+const ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const blobs = [];
+const drops = [];
+let dragIdx = -1, dragPt = -1;
+
+const SHERBET = ['#ffb795', '#cbb8f0', '#a7d8f2', '#fff3b0'];
+const MINT = [206, 233, 216];
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = 'rgb(' + MINT[0] + ',' + MINT[1] + ',' + MINT[2] + ')';
+  ctx.fillRect(0, 0, W, H);
+}
+
+function makeBlob(x, y, baseR, n, color) {
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const px = x + Math.cos(a) * baseR, py = y + Math.sin(a) * baseR;
+    pts.push({ x: px, y: py, px, py, m: 1 });
+  }
+  const rest = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    rest.push(Math.hypot(b.x - a.x, b.y - a.y));
+  }
+  if (blobs.length >= 24) {
+    const old = blobs.shift();
+    for (const p of old.pts) drops.push(dropFrom(p.x, p.y, '#cccccc'));
+  }
+  blobs.push({ pts, rest, color, baseR, n, born: performance.now() });
+  updateCount();
+}
+
+function dropFrom(x, y, c) {
+  const a = Math.random() * 6.283, sp = 1.5 + Math.random() * 3;
+  return { x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2, r: 3 + Math.random() * 5, life: 1, c };
+}
+
+function updateCount() {
+  document.getElementById('count').textContent = blobs.length + ' blobs';
+}
+
+function physics() {
+  const GRAV = 0.00042;
+  const dt = 1;
+  for (const b of blobs) {
+    // centroid + mean radius
+    let cxm = 0, cym = 0;
+    for (const p of b.pts) { cxm += p.x; cym += p.y; }
+    cxm /= b.n; cym /= b.n;
+    let rm = 0;
+    for (const p of b.pts) rm += Math.hypot(p.x - cxm, p.y - cym);
+    rm /= b.n;
+    const press = (rm - b.baseR) * 0.16; // pressure restoring force
+    // springs to neighbours
+    for (let i = 0; i < b.n; i++) {
+      const a = b.pts[i], c = b.pts[(i + 1) % b.n];
+      let dx = c.x - a.x, dy = c.y - a.y;
+      const d = Math.hypot(dx, dy) || 0.001;
+      const stretch = (d - b.rest[i]);
+      dx = dx / d * stretch * 0.09;
+      dy = dy / d * stretch * 0.09;
+      a.ax = dx; a.ay = dy; c.ax = -dx; c.ay = -dy;
+    }
+    for (let i = 0; i < b.n; i++) {
+      const p = b.pts[i];
+      const dxp = p.x - cxm, dyp = p.y - cym;
+      const dl = Math.hypot(dxp, dyp) || 0.001;
+      const fx = (dxp / dl) * press, fy = (dyp / dl) * press;
+      // verlet integrate
+      let vx = (p.x - p.px) * 0.985 + (p.ax + fx) * dt + GRAV * dt * 8;
+      let vy = (p.y - p.py) * 0.985 + (p.ay + fy) * dt + 0.00012;
+      p.px = p.x; p.py = p.y;
+      p.x += vx; p.y += vy;
+      // soft bounds
+      const m = 26;
+      if (p.y > H - m) { p.y = H - m; p.py = p.y + 4; }
+      if (p.y < m) { p.y = m; p.py = p.y - 4; }
+      if (p.x < m) { p.x = m; p.px = p.x + 4; }
+      if (p.x > W - m) { p.x = W - m; p.px = p.x - 4; }
+    }
+    // mouse spring on grabbed point
+    if (dragIdx >= 0 && blobs[dragIdx] === b && dragPt >= 0) {
+      const p = b.pts[dragPt];
+      const k = 0.12;
+      p.px -= (p.x - mouseX) * k;
+      p.py -= (p.y - mouseY) * k;
+    }
+    // blob-blob centroid repulsion
+    for (const o of blobs) {
+      if (o === b) continue;
+      const dx = b_cx(o) - cxm, dy = b_cy(o) - cym;
+      const d = Math.hypot(dx, dy);
+      const minD = (b.baseR + o.baseR) * 0.8;
+      if (d < minD && d > 0.001) {
+        const push = (minD - d) * 0.0012;
+        const nx = dx / d * push, ny = dy / d * push;
+        for (const p of b.pts) { p.x -= nx * 6; p.px -= nx * 6; p.y -= ny * 6; p.py -= ny * 6; }
+        for (const p of o.pts) { p.x += nx * 6; p.px += nx * 6; p.y += ny * 6; p.py += ny * 6; }
+      }
+    }
+  }
+}
+
+function b_cx(b) { let s = 0; for (const p of b.pts) s += p.x; return s / b.n; }
+function b_cy(b) { let s = 0; for (const p of b.pts) s += p.y; return s / b.n; }
+
+// smooth closed path through ring points
+function blobPath(b) {
+  ctx.beginPath();
+  const n = b.n;
+  const pts = b.pts;
+  let mx = 0, my = 0;
+  for (const p of pts) { mx += p.x; my += p.y; }
+  mx /= n; my /= n;
+  // build smooth spline through midpoints
+  ctx.moveTo((pts[0].x + pts[n - 1].x) / 2, (pts[0].y + pts[n - 1].y) / 2);
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b2 = pts[(i + 1) % n];
+    const cx = a.x, cy = a.y;
+    const mx2 = (a.x + b2.x) / 2, my2 = (a.y + b2.y) / 2;
+    ctx.quadraticCurveTo(cx, cy, mx2, my2);
+  }
+  ctx.closePath();
+  return { mx, my };
+}
+
+function draw(now) {
+  // trail fade
+  ctx.fillStyle = 'rgba(' + MINT[0] + ',' + MINT[1] + ',' + MINT[2] + ',0.28)';
+  ctx.fillRect(0, 0, W, H);
+
+  // subtle stage floor line
+  ctx.strokeStyle = 'rgba(91,70,54,.10)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, H - 26); ctx.lineTo(W, H - 26); ctx.stroke();
+
+  for (const b of blobs) {
+    const { mx, my } = blobPath(b);
+    const grd = ctx.createRadialGradient(mx - b.baseR * 0.35, my - b.baseR * 0.4, b.baseR * 0.1, mx, my, b.baseR * 1.7);
+    grd.addColorStop(0, b.color);
+    grd.addColorStop(1, shade(b.color, -28));
+    ctx.fillStyle = grd;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = shade(b.color, -40);
+    ctx.stroke();
+    // sheen
+    ctx.strokeStyle = 'rgba(255,255,255,.4)';
+    ctx.lineWidth = 2.4;
+    blobPath(b);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,.35)';
+    ctx.beginPath();
+    ctx.ellipse(mx - b.baseR * 0.3, my - b.baseR * 0.45, b.baseR * 0.6, b.baseR * 0.3, -0.6, 0, 6.2832);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // droplets
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i];
+    d.vy += 0.12;
+    d.x += d.vx; d.y += d.vy;
+    if (d.y > H - 26) { d.y = H - 26; d.vy *= -0.5; d.vx *= 0.85; }
+    if (d.x < 6 || d.x > W - 6) { d.vx *= -0.7; d.x = Math.max(6, Math.min(W - 6, d.x)); }
+    d.life -= 0.012;
+    if (d.life <= 0) { drops.splice(i, 1); continue; }
+    ctx.globalAlpha = Math.max(0, d.life);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.beginPath(); ctx.arc(d.x, d.y, d.r * d.life + 0.5, 0, 6.2832); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) + amt, g = ((n >> 8) & 255) + amt, b = (n & 255) + amt;
+  r = Math.max(0, Math.min(255, r)); g = Math.max(0, Math.min(255, g)); b = Math.max(0, Math.min(255, b));
+  return 'rgb(' + r + ',' + g + ',' + b + ')';
+}
+
+let mouseX = 0, mouseY = 0;
+function loop(now) {
+  physics();
+  draw(now);
+  requestAnimationFrame(loop);
+}
+
+// pointer
+function pos(e) {
+  const r = cv.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+function hitBlob(x, y) {
+  let best = null, bd = 1e9;
+  for (const b of blobs) {
+    const d = Math.hypot(b_cx(b) - x, b_cy(b) - y);
+    if (d < b.baseR * 1.9 && d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+cv.addEventListener('pointerdown', e => {
+  const p = pos(e);
+  mouseX = p.x; mouseY = p.y;
+  const b = hitBlob(p.x, p.y);
+  if (b) {
+    dragIdx = blobs.indexOf(b);
+    let bd = 1e9, bi = -1;
+    for (let i = 0; i < b.n; i++) {
+      const d = Math.hypot(b.pts[i].x - p.x, b.pts[i].y - p.y);
+      if (d < bd) { bd = d; bi = i; }
+    }
+    dragPt = bi;
+    cv.setPointerCapture(e.pointerId);
+  }
+});
+cv.addEventListener('pointermove', e => {
+  const p = pos(e);
+  mouseX = p.x; mouseY = p.y;
+  if (dragIdx < 0) cv.style.cursor = hitBlob(p.x, p.y) ? 'grab' : 'crosshair';
+  if (e.buttons && dragIdx >= 0) {
+    const b = blobs[dragIdx];
+    const pt = b.pts[dragPt];
+    pt.px -= (pt.x - p.x) * 0.25;
+    pt.py -= (pt.y - p.y) * 0.25;
+    pt.x = (pt.x + p.x) / 2; pt.y = (pt.y + p.y) / 2;
+  }
+});
+window.addEventListener('pointerup', () => { dragIdx = -1; dragPt = -1; });
+
+cv.addEventListener('dblclick', e => {
+  const p = pos(e);
+  const b = hitBlob(p.x, p.y);
+  if (!b) return;
+  const idx = blobs.indexOf(b);
+  if (idx < 0) return;
+  blobs.splice(idx, 1);
+  if (dragIdx === idx) { dragIdx = -1; dragPt = -1; }
+  for (let i = 0; i < 10; i++) drops.push(dropFrom(b_cx(b), b_cy(b), b.color));
+  updateCount();
+});
+
+function spawnAt(x, y, big) {
+  const n = big ? 22 : 14;
+  const r = big ? Math.min(W * 0.16, 120) : 26 + Math.random() * 22;
+  const c = SHERBET[(Math.random() * SHERBET.length) | 0];
+  makeBlob(x, y, big ? r : r, big ? 22 : n, c);
+}
+document.getElementById('bSpawn').addEventListener('click', () => {
+  spawnAt(W * (0.2 + Math.random() * 0.6), H * (0.2 + Math.random() * 0.55), false);
+});
+document.getElementById('bBig').addEventListener('click', () => {
+  spawnAt(W / 2, H * 0.32, true);
+});
+document.getElementById('bClear').addEventListener('click', () => {
+  blobs.length = 0; dragIdx = -1;
+  updateCount();
+});
+
+// keyboard
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 's') spawnAt(W * (0.2 + Math.random() * 0.6), H * 0.3, false);
+  else if (k === 'b') spawnAt(W / 2, H * 0.32, true);
+  else if (k === 'c' || k === 'x') { blobs.length = 0; dragIdx = -1; updateCount(); }
+});
+
+// device shake (mobile)
+let lastGamma = 0, lastBeta = 0, shakeT = 0;
+window.addEventListener('deviceorientation', e => {
+  if (e.gamma == null) return;
+  const dG = Math.abs(e.gamma - lastGamma), dB = Math.abs(e.beta - lastBeta);
+  lastGamma = e.gamma; lastBeta = e.beta;
+  const now = performance.now();
+  if (now - shakeT < 14000 && dG > 14 && dB > 14) {
+    blobs.length = 0; dragIdx = -1; updateCount();
+    shakeT = now + 2500;
+  } else if (dG > 18 || dB > 18) shakeT = now;
+});
+
+window.addEventListener('resize', resize);
+
+// starter trio
+resize();
+spawnAt(W * 0.3, H * 0.62, false);
+spawnAt(W * 0.5, H * 0.55, false);
+spawnAt(W * 0.7, H * 0.66, false);
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

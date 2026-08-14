@@ -1,0 +1,27 @@
+TITLE: Ferris Jelly — a drowsy pastel ferris wheel carrying wobbly jelly blobs
+PROMPT: A full-screen candy-pastel dreamworld: a cotton-candy sky (#ffe4ec)
+drifting with blurred CSS clouds, a light pool pooled on the "ground", and a
+candy ferris wheel parked center-right whose frame is coral pink (#ff7e9d) with
+mint-green rim lights (#7ee8c2). Nine glass capsules hang from the rim, each
+loaded with a rainbow jelly blob that wobbles under per-orientation gravity as
+the wheel turns; capsules stay upright while the wheel rotates beneath them.
+The wheel turns slowly, with occasional brief "loading" stops before it
+re-accelerates. Clicking stops the wheel (the jellies wobble hard on the jerk),
+dragging scrubs the spin speed, double-clicking pops pastel fireworks. A few
+carousel toys dot the scene; caption type is playful and rounded.
+DESCRIPTION: A gentle, charming postcard of a carnival ride, shrunk to fit a
+browser tab. The wheel never rushes; jellies squash and stretch lazily inside
+their little glass cars, clouds saunter past, and the occasional loading stop
+is a small narrative beat — everything breathes out. The hybrid build puts the
+physics-lite wheel on canvas while fluffy clouds and the light pool live in
+pure CSS. Pure charm for anyone who wants a soft, low-stakes corner of the
+internet to rest an eye for a minute.
+TECHNIQUES: CSS + canvas hybrid (wheel/dynamics on canvas, clouds and light
+pool in CSS keyframes), counter-rotating capsules via unrotated rim placement,
+spring-damped jelly blob with directional squash, per-capsule orientation
+gravity, slow-eased spin with scheduled "loading" halts, click-stop with wobble
+impulse, drag-to-scrub spin, pastel confetti particle fireworks
+INTERACTION: Click anywhere to stop the wheel (jellies wobble hard and the
+wheel eases to rest); horizontal drag while holding scrubs the spin direction
+and speed; double-click pops pastel fireworks at the cursor; close the tab when
+the dream is over.

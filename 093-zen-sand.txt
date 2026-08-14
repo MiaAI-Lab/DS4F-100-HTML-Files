@@ -1,0 +1,34 @@
+TITLE: Zen Sand
+PROMPT: Design a zen rock garden inside a rounded wooden tray: a field of warm
+sand (#e3d5b8) with a fine grain-dither overlay that shimmers under a jitter
+animation. Four quiet tools in a pill toolbar above — Rake, Stone, Erase,
+Breeze. Raking drags a comb through the sand: each stroke lays parallel
+grooves of alternating darker and lighter sand tint, with a gentle sinusoidal
+wobble in the crest so ripples look hand-drawn; dragging in circles creates
+concentric arcs, curving paths create classic karesansui flow patterns.
+Tapping the sand sends out a small expanding wave of ring grooves. The Stone
+tool places gray river pebbles with a soft radial highlight, and each stone
+casts a long elliptical shadow aimed away from a fixed sun in the upper-left
+(its orientation never changes as you move the stone). Stones can be dragged
+and repositioned without disturbing the raked art beneath. The Breeze tool
+slowly erases the raked furrows back toward blankness and releases a single
+paper leaf that tumbles diagonally across the garden. Even idle, the garden is
+never quite still — a whisper of decay keeps the tension between order and
+erasure alive. Everything lives in one self-contained file, DPR-aware and
+responsive; on small screens the frame fills the viewport.
+DESCRIPTION: Stillness as a feature. A stone garden where the act of raking
+is both the artwork and the ritual: furrows of light and dark sand, a handful
+of grey river stones, and a breeze that quietly undoes your work so you may
+begin again. For meditative thinkers, designers who need a breathing moment,
+and anyone charmed by wabi-sabi impermanence. The warm sand palette, wooden
+frame and fixed sun cast a calm beam; the grain overlay dithers gently so the
+garden feels alive. Quiet, tactile, and endlessly re-rakable.
+TECHNIQUES: canvas ripple drawing with alternating light/dark strips along the
+stroke, sinusoidal crest wobble, stone drop shadows locked to a sun direction,
+grain dither overlay with steps() jitter, destination-out erasure, slow decay
+tick, leaf drift
+INTERACTION: Rake tool drags to draw furrows (straight, curved or circular);
+tap sends a small ring wave; Stone tool places pebbles at the click point —
+then drag any stone to reposition; Erase scrubs art away with a soft radial
+eraser; Breeze releases a leaf and slowly fades the raked ripples; the garden
+also erodes imperceptibly on its own.

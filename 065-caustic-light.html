@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>065 · Caustic Light</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden}
+  body{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    background:#0f3d44;color:#bfe9ee;cursor:crosshair;}
+  #c{position:fixed;inset:0;display:block}
+  /* subtle depth wash so the field reads as a floor, not a flat fill */
+  .deep{position:fixed;inset:0;pointer-events:none;
+    background:
+      radial-gradient(140% 100% at 50% 0%, rgba(90,220,230,.10), transparent 55%),
+      radial-gradient(120% 120% at 50% 100%, rgba(2,10,14,.55), transparent 70%);}
+  .edge{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(100% 100% at 50% 50%, transparent 62%, rgba(3,14,18,.8) 100%);}
+  .caption{position:fixed;left:clamp(14px,3vw,36px);bottom:clamp(14px,3vh,30px);
+    font-size:clamp(10px,1.3vw,13px);letter-spacing:.3em;text-transform:uppercase;
+    color:#bfe9ee;text-shadow:0 1px 10px rgba(0,0,0,.7);pointer-events:none;}
+  .caption b{color:#ffffff}
+  .hint{position:fixed;right:clamp(14px,3vw,36px);top:clamp(14px,3vh,30px);
+    font-size:clamp(9px,1.1vw,11px);letter-spacing:.18em;color:#5f9aa4;
+    text-align:right;line-height:2;pointer-events:none;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="deep"></div>
+<div class="edge"></div>
+<div class="caption"><b>CAUSTIC LIGHT</b>&nbsp;·&nbsp;sun through shallow water</div>
+<div class="hint">click — drop a stone<br>drag — sweep the wet floor</div>
+<script>
+(function(){
+  'use strict';
+  var canvas=document.getElementById('c');
+  var ctx=canvas.getContext('2d');
+  var W=0,H=0,DPR=1;
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth;H=window.innerHeight;
+    canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
+    canvas.style.width=W+'px';canvas.style.height=H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    ctx.imageSmoothingEnabled=true;
+    buildField();
+  }
+  window.addEventListener('resize',resize);
+
+  /* ---- low-res field that gets upscaled to silk ---- */
+  var C=0,R=0,img=null,buf=null;
+  var stones=[],sweeps=null;
+  function buildField(){
+    // ~26k sample cells total, however large the screen
+    var factor=Math.max(3,Math.ceil(Math.sqrt(W*H/26000)));
+    C=Math.ceil(W/factor);R=Math.ceil(H/factor);
+    img=ctx.createImageData?null:null;
+    buf=document.createElement('canvas');
+    buf.width=C;buf.height=R;
+  }
+  // lazily create ImageData once sizes settle
+
+  /* caustic intensity: sum of skewed drifting sine gratings -> bright mesh */
+  function caustic(sx,sy,t){
+    var x=sx,y=sy;
+    var sw=Math.sin(t*0.23)*2.1, w2=Math.sin(t*0.31+1.7)*2.5, w3=Math.sin(t*0.2)*1.8;
+    var p1=Math.sin(x*0.0046+t*0.9+sw);
+    var p2=Math.sin(y*0.0040-t*0.75+w2);
+    var p3=Math.sin((x+y)*0.0032+t*0.6+2.0);
+    var p4=Math.sin((x-y)*0.0035-t*0.85+4.2+w3);
+    var p5=Math.sin(x*0.0052*Math.cos(t*0.11)+y*0.0052*Math.sin(t*0.11)+t*0.5+1.1);
+    var s=(p1+p2+p3+p4+p5)/5;
+    return s;
+  }
+
+  var time=0;
+  function render(){
+    var size=C*R*4;
+    if(!img||img.data.length!==size){
+      img=ctx.createImageData(C,R);
+      sweepField=new Float32Array(C*R);
+    }
+    var data=img.data;
+    var t=time;
+    var dry=0.72+0.28*Math.sin(t*0.21);          // slow wet/dry cycle
+    var pulse=0.86+0.14*Math.sin(t*1.3);          // breathing brightness
+    var amp=0.62+0.38*Math.sin(t*0.055);          // slow swell of the whole mesh
+    // stones expand in the frame loop (dt-driven), not here
+    for(var i=0;i<sweepField.length;i++){if(sweepField[i]>0)sweepField[i]-=0.012;else sweepField[i]=0;}
+    var idx=0;
+    var cx=W/(C-1), cy=H/(R-1);
+    for(var ry=0;ry<R;ry++){
+      var worldY=ry*cy;
+      for(var rx=0;rx<C;rx++,idx+=4){
+        var worldX=rx*cx;
+        var s=caustic(worldX,worldY,t)*amp;
+        // stones superimpose radial interference
+        for(var k=0;k<stones.length;k++){
+          var st=stones[k];
+          var dx=worldX-st.x, dy=worldY-st.y;
+          var d=Math.sqrt(dx*dx+dy*dy);
+          if(d<st.r){
+            var ph=d*0.012-st.age*1.4;
+            s+=Math.sin(ph)* (1-d/st.r)*0.5*st.strength;
+            // bright crest of the ring
+            var ring=Math.abs(Math.sin(ph));
+            if(ring>0.98)s+=0.3*(1-d/st.r);
+          }
+        }
+        // sweep smudge brightens and sharpens locally
+        var swl=sweepField[ry*C+rx];
+        s=s*(1-swl*0.6)+swl*0.85;
+        // map to caustic mesh: threshold + curve
+        var b=Math.max(0,Math.pow(Math.max(0,s),2.6))* (dry*pulse*3.4);
+        if(b>0.015){
+          // aqua body with white hot cores
+          var r,g,bl;
+          if(b>0.82){r=255;g=252;bl=240;}
+          else if(b>0.5){r=190+ (b-0.5)*60; g=250; bl=255;}
+          else {r=94+b*150; g=190+b*70; bl=200+b*66;}
+          data[idx]=r;data[idx+1]=g;data[idx+2]=bl;
+          data[idx+3]=255;
+        } else {
+          // floor teal: subtle vertical depth drift
+          data[idx]=15+ (worldY/H)*10;
+          data[idx+1]=61+ (worldY/H)*16;
+          data[idx+2]=68+ (worldY/H)*20;
+          data[idx+3]=255;
+        }
+      }
+    }
+    var off=buf.getContext('2d');
+    off.putImageData(img,0,0);
+    ctx.drawImage(buf,0,0,W,H);
+  }
+
+  var last=0;
+  function frame(ts){
+    var dt=Math.min(1/30,(ts-last)/1000||0.016);
+    last=ts;time+=dt;
+    for(var i=stones.length-1;i>=0;i--){
+      stones[i].age+=dt;
+      stones[i].r+=60*dt;                         // ripple sweeps outward
+      if(stones[i].age>7)stones.splice(i,1);
+    }
+    render();
+    requestAnimationFrame(frame);
+  }
+  window.addEventListener('resize',function(){buildField();});
+  resize();
+  // rebuild lod after fonts/settle: one extra sizing pass
+  setTimeout(buildField,100);
+  requestAnimationFrame(frame);
+
+  /* ---------- interaction ---------- */
+  var dragging=false;
+  canvas.addEventListener('pointerdown',function(e){
+    dragging=true;
+    var rect=canvas.getBoundingClientRect();
+    var fx=(e.clientX-rect.left)/rect.width*W, fy=(e.clientY-rect.top)/rect.height*H;
+    stones.push({x:fx,y:fy,r:Math.min(W,H)*0.02,age:0,born:time,strength:1});
+  });
+  canvas.addEventListener('pointermove',function(e){
+    if(!dragging)return;
+    var rect=canvas.getBoundingClientRect();
+    var fx=(e.clientX-rect.left)/rect.width*W, fy=(e.clientY-rect.top)/rect.height*H;
+    var cellX=Math.round(fx/W*(C-1)), cellY=Math.round(fy/H*(R-1));
+    var rad=Math.max(6,Math.round(C*0.02));
+    for(var dy=-rad;dy<=rad;dy++)for(var dx=-rad;dx<=rad;dx++){
+      var ix=cellX+dx, iy=cellY+dy;
+      if(ix<0||iy<0||ix>=C||iy>=R)continue;
+      var d=Math.sqrt(dx*dx+dy*dy)/rad;
+      if(d>1)continue;
+      var idx2=iy*C+ix;
+      sweepField[idx2]=Math.min(1,sweepField[idx2]+(1-d)*0.6);
+    }
+  });
+  canvas.addEventListener('pointerup',function(){dragging=false;});
+  canvas.addEventListener('pointerleave',function(){dragging=false;});
+  var sweepField=null;
+})();
+</script>
+</body>
+</html>

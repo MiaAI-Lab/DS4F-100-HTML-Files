@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>078 — Lightning Fork</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{height:100%;overflow:hidden;background:#0c101a;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  .sky{position:fixed;inset:0;background:linear-gradient(#0c101a 0%, #141b2a 55%, #1e2536 82%, #2a3348 100%);}
+  canvas#c{position:fixed;inset:0;display:block;z-index:2;}
+  #flash{position:fixed;inset:0;z-index:4;pointer-events:none;background:#fff;opacity:0;}
+  .clouds{position:fixed;inset:0;z-index:3;pointer-events:none;}
+  .bank{position:absolute;left:0;right:0;top:0;height:20vh;background:
+    radial-gradient(ellipse 42% 100% at 18% 100%, rgba(52,64,90,.96), transparent),
+    radial-gradient(ellipse 38% 100% at 55% 100%, rgba(48,60,88,.96), transparent),
+    radial-gradient(ellipse 40% 100% at 84% 100%, rgba(56,68,96,.96), transparent),
+    linear-gradient(rgba(20,26,40,0), rgba(16,22,36,.8));}
+  .ground{position:fixed;left:0;right:0;bottom:0;height:16vh;z-index:1;background:
+    linear-gradient(rgba(30,38,56,0), #060709 40%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.015) 0 2px, transparent 2px 9px);}
+  .rain{position:fixed;inset:-10%;z-index:2;pointer-events:none;transform-origin:center;}
+  .drops{position:absolute;inset:0;background-image:repeating-linear-gradient(105deg, rgba(170,190,210,.30) 0 1px, transparent 1px 90px);animation:fall .9s linear infinite;}
+  .mid{background-image:repeating-linear-gradient(100deg, rgba(170,190,210,.20) 0 1px, transparent 1px 150px);animation-duration:1.5s;transform:rotate(.35deg);}
+  .far{background-image:repeating-linear-gradient(108deg, rgba(170,190,210,.12) 0 1px, transparent 1px 230px);animation-duration:2.3s;transform:rotate(.7deg);}
+  @keyframes fall{from{background-position:0 0}to{background-position:-60px 520px}}
+  #head{position:fixed;top:14px;left:20px;z-index:6;pointer-events:none;}
+  #head h1{font:200 24px/1 Georgia,"Times New Roman",serif;color:#dce6ff;letter-spacing:.05em;}
+  #head p{font:500 10px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:rgba(170,190,220,.5);letter-spacing:.22em;}
+  #stormhint{position:fixed;top:22px;left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;font:500 10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.3em;color:rgba(170,190,220,.55);animation:hintpulse 3.2s ease-in-out infinite;}
+  @keyframes hintpulse{0%,100%{opacity:.55}50%{opacity:1}}
+  #triplewrap{position:fixed;top:14px;right:18px;z-index:6;}
+  #triple{font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.18em;color:#e6ecff;background:rgba(24,32,50,.65);border:1px solid rgba(167,139,250,.55);border-radius:999px;padding:10px 16px;cursor:pointer;transition:background .2s,transform .1s,box-shadow .2s;}
+  #triple:hover{background:rgba(46,58,90,.8);box-shadow:0 0 18px rgba(167,139,250,.35);}
+  #triple:active{transform:scale(.95);}
+  #triple:focus-visible{outline:2px solid #a78bfa;outline-offset:2px;}
+  #cap{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:6;font:200 12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.12em;color:rgba(200,215,240,.7);text-align:center;width:min(680px,92vw);}
+</style>
+</head>
+<body>
+<div class="sky"></div>
+<div class="clouds"><div class="bank"></div></div>
+<div class="ground"></div>
+<div class="rain"><div class="far"></div><div class="mid"></div><div class="drops"></div></div>
+<canvas id="c"></canvas>
+<div id="flash"></div>
+<div id="head"><h1>Lightning Fork</h1><p>078 · ride the storm</p></div>
+<div id="stormhint">TAP THE SKY</div>
+<div id="triplewrap"><button id="triple" type="button">ARC OF THREE</button></div>
+<div id="cap">tap anywhere to strike · hold for a storm · arc of three tears the sky</div>
+<noscript style="position:fixed;inset:auto 0 40px 0;text-align:center;color:#dce6ff;">Enable JavaScript to summon lightning.</noscript>
+<script>
+"use strict";
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+const flash=document.getElementById('flash');
+let W=innerWidth,H=innerHeight,DPR=1;
+function resize(){DPR=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';cx.setTransform(DPR,0,0,DPR,0,0);}
+addEventListener('resize',resize);
+
+/* ---------- fractal lightning generation ---------- */
+let bolts=[];   // {paths:[[[x,y],...],...], born}
+let flashA=0;   // 0..1 flash
+
+function genFork(x1,y1,x2,y2,depth,jitter,path,forks){
+  if(depth<=0){path.push([x2,y2]);return;}
+  const mx=(x1+x2)/2+(Math.random()-0.5)*jitter;
+  const my=(y1+y2)/2+(Math.random()-0.5)*jitter*0.62;
+  genFork(x1,y1,mx,my,depth-1,jitter*0.56,path,forks);
+  path.push([mx,my]);
+  genFork(mx,my,x2,y2,depth-1,jitter*0.56,path,forks);
+  if(depth>2&&Math.random()<0.4){
+    const fx=mx+(Math.random()-0.5)*jitter*1.35;
+    const fy=my+jitter*(0.2+Math.random()*1.7);
+    const sub=[];
+    genFork(mx,my,fx,fy,Math.max(1,depth-2),jitter*0.9,sub,forks);
+    forks.push(sub);
+  }
+}
+function strike(x1,y1,x2,y2){
+  const trunks=Math.random()<0.3?2:1;
+  const paths=[];
+  for(let t=0;t<trunks;t++){
+    const ex1=x1+(Math.random()-0.5)*Math.max(40,W*0.05);
+    const depth=6;
+    const J=Math.max(60,W*0.12);
+    const path=[];
+    const forks=[];
+    genFork(ex1,y1,x2,y2,depth,J,path,forks);
+    paths.push(path,...forks);
+  }
+  bolts.push({paths,born:performance.now()});
+  flashA=Math.max(flashA,0.55+Math.random()*0.25);
+}
+function strikeAt(x,y){strike(x-W*0.12+Math.random()*W*0.24,y-H*0.02+Math.random()*H*0.1,x,y);}
+
+/* ---------- loop ---------- */
+function frame(t){
+  const now=performance.now();
+  cx.clearRect(0,0,W,H);
+  const keep=[];
+  for(const b of bolts){
+    const age=now-b.born;
+    if(age>380)continue;
+    // flicker: on/off random with frequent multiples
+    const flick=(Math.sin(age*0.09)+Math.sin(age*0.023+7))/2+ (Math.random()-.5)*.9;
+    const on=Math.random()<0.8;
+    const bright=on?(0.55+0.45*flick):0.05;
+    const alpha=Math.max(0,bright*(1-age/380)*1.3);
+    if(alpha<=0)continue;
+    keep.push(b);
+    // glow pass (violet), then core (white)
+    pass(b,14,'rgba(167,139,250,'+(alpha*0.55)+')');
+    pass(b,5,'rgba(255,255,255,'+alpha+')');
+    if(Math.random()<0.12){pass(b,22,'rgba(167,139,250,'+(alpha*0.4)+')');}
+  }
+  bolts=keep;
+  // flash decay
+  flashA*=0.86;if(flashA<0.004)flashA=0;
+  flash.style.opacity=String(flashA.toFixed(3));
+  requestAnimationFrame(frame);
+}
+function pass(b,radius,color){
+  cx.strokeStyle=color;cx.lineJoin='round';cx.lineCap='round';
+  cx.lineWidth=radius;
+  for(const p of b.paths){
+    cx.beginPath();
+    let sx,sy;
+    for(let i=0;i<p.length;i++){
+      const x=p[i][0],y=p[i][1];
+      // jitter each vertex slightly for the flicker of position
+      const xx=x+(Math.random()-0.5)*2.2, yy=y+(Math.random()-0.5)*2.2;
+      if(i===0){cx.moveTo(xx,yy);sx=xx;sy=yy;}
+      else cx.lineTo(xx,yy);
+    }
+    cx.stroke();
+  }
+  /* tip glow */
+  for(const p of b.paths){const l=p[p.length-1];cx.fillStyle=color;cx.beginPath();cx.arc(l[0],l[1],radius*0.9,0,6.2832);cx.fill();}
+}
+
+/* ---------- interaction ---------- */
+let holdStrike=0;
+addEventListener('pointerdown',e=>{strikeAt(e.clientX,e.clientY);});
+addEventListener('pointermove',e=>{
+  if(e.buttons>0&&Date.now()-holdStrike>260){holdStrike=Date.now();strikeAt(e.clientX,e.clientY);}
+});
+document.getElementById('triple').addEventListener('click',()=>{
+  const thirds=[0.22,0.5,0.78].map(p=>p*W+ (Math.random()-0.5)*30);
+  let delay=0;
+  for(const x of thirds){
+    setTimeout(()=>strikeAt(x,H*0.55+Math.random()*H*0.1),delay);
+    delay+=140;
+  }
+  flashA=Math.max(flashA,0.8);
+});
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

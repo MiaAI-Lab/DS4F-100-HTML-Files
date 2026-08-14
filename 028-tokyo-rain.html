@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>028 · Tokyo Rain</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    position: relative;
+    background: #0c1122;
+    overflow: hidden;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    cursor: crosshair;
+  }
+
+  .scene { position: fixed; inset: 0; height: 100dvh; }
+
+  /* blurred bokeh city lights */
+  .bokeh {
+    position: absolute; inset: 0;
+    overflow: hidden;
+    background:
+      radial-gradient(38% 42% at 18% 30%, rgba(255,105,180,0.45), transparent 70%),
+      radial-gradient(44% 50% at 78% 22%, rgba(64,224,255,0.4), transparent 72%),
+      radial-gradient(48% 55% at 62% 70%, rgba(255,196,120,0.38), transparent 74%),
+      radial-gradient(36% 40% at 32% 78%, rgba(215,92,255,0.4), transparent 72%),
+      radial-gradient(60% 60% at 50% 110%, rgba(40,80,180,0.5), transparent 78%);
+    filter: blur(52px) saturate(1.2) brightness(0.9);
+    animation: bokehDrift 26s ease-in-out infinite alternate;
+  }
+  @keyframes bokehDrift {
+    0%   { transform: scale(1.02) translate(0, 0); }
+    50%  { transform: scale(1.08) translate(-1.5%, 1%); }
+    100% { transform: scale(1.02) translate(1.5%, -1%); }
+  }
+
+  /* faint window panes / dots of city light */
+  .panes {
+    position: absolute; inset: 0;
+    background-image:
+      radial-gradient(circle at 12% 22%, rgba(255,255,255,0.7) 0 1px, transparent 2px),
+      radial-gradient(circle at 83% 18%, rgba(255,255,255,0.65) 0 1px, transparent 2px),
+      radial-gradient(circle at 55% 62%, rgba(255,255,255,0.6) 0 1px, transparent 2px),
+      radial-gradient(circle at 26% 72%, rgba(255,255,255,0.7) 0 1px, transparent 2px),
+      radial-gradient(circle at 68% 80%, rgba(255,255,255,0.6) 0 1px, transparent 2px),
+      radial-gradient(circle at 40% 14%, rgba(255,255,255,0.7) 0 1px, transparent 2px),
+      radial-gradient(circle at 88% 50%, rgba(255,255,255,0.66) 0 1px, transparent 2px),
+      radial-gradient(circle at 8% 62%, rgba(255,255,255,0.6) 0 1px, transparent 2px);
+    filter: blur(1.4px);
+  }
+
+  #rain, #mist, #rings { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #mist, #rings { z-index: 4; }
+
+  /* glass tint + vignette */
+  #glass {
+    position: absolute; inset: 0; pointer-events: none; z-index: 5;
+    background:
+      linear-gradient(115deg, rgba(160,190,215,0.10) 0%, rgba(160,190,215,0.03) 40%, rgba(160,190,215,0.10) 100%),
+      radial-gradient(ellipse at 50% 42%, rgba(2,4,14,0) 0%, rgba(2,4,14,0) 52%, rgba(1,2,10,0.6) 100%);
+  }
+  #glass::before {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(118deg, transparent 42%, rgba(255,255,255,0.12) 50%, transparent 58%);
+    background-size: 220% 100%; background-position: 0 0;
+    animation: sheen 9s ease-in-out infinite;
+  }
+  @keyframes sheen { 0% { background-position: 120% 0; } 55% { background-position: -20% 0; } 100% { background-position: -20% 0; } }
+
+  #lightning {
+    position: absolute; inset: 0; z-index: 6; pointer-events: none;
+    background: #dff0ff; opacity: 0;
+  }
+  #lightning.on { animation: bolt 0.85s ease-out; }
+  @keyframes bolt { 0% { opacity: 0; } 10% { opacity: 0.55; } 28% { opacity: 0.12; } 45% { opacity: 0.35; } 100% { opacity: 0; } }
+
+  .caption {
+    position: absolute; left: clamp(1rem, 3vw, 2.4rem); bottom: clamp(1rem, 3.4vh, 1.9rem);
+    z-index: 7; color: rgba(224,238,250,0.85);
+    font-size: clamp(0.6rem, 1.2vw, 0.7rem); letter-spacing: 0.26em; line-height: 2;
+    text-transform: uppercase;
+  }
+  .caption b { color: #59e6ff; font-weight: 600; }
+  .status {
+    position: absolute; right: clamp(1rem, 3vw, 2.4rem); top: clamp(1rem, 3.4vh, 1.7rem);
+    z-index: 7; color: rgba(200,220,240,0.75); text-align: right;
+    font-size: clamp(0.58rem, 1.1vw, 0.66rem); letter-spacing: 0.28em; line-height: 2.1; text-transform: uppercase;
+  }
+  .status span { display: inline-block; width: 0.5em; color: #7ec4ff; }
+  .status #intensity { color: #ffd9a3; }
+
+  @media (max-width: 560px) {
+    .status { display: none; }
+    .caption { bottom: 1rem; }
+  }
+</style>
+</head>
+<body>
+<div class="scene">
+  <div class="bokeh"></div>
+  <div class="panes"></div>
+</div>
+<canvas id="rain"></canvas>
+<canvas id="mist"></canvas>
+<canvas id="rings"></canvas>
+<div id="glass"></div>
+<div id="lightning"></div>
+
+<div class="caption">shibuya crossing &middot; after midnight<br>rain on the window — <b id="gustlabel">calm</b></div>
+<div class="status">drizzle <span></span><span></span><span id="intensity">072%</span><br>drag to wipe · click for a droplet</div>
+
+<script>
+(() => {
+  const rainCv = document.getElementById('rain');
+  const mistCv = document.getElementById('mist');
+  const ringCv = document.getElementById('rings');
+  const rctx = rainCv.getContext('2d');
+  const mctx = mistCv.getContext('2d');
+  const gctx = ringCv.getContext('2d');
+  const lightningEl = document.getElementById('lightning');
+  const gustEl = document.getElementById('gustlabel');
+  const intensityEl = document.getElementById('intensity');
+
+  let W = 0, H = 0, dpr = 1;
+  const drops = [];
+  const rings = [];
+  let wind = 0, gustTimer = 3000, lightningTimer = 6000;
+  let wiping = false, lastX = 0, lastY = 0;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    [rainCv, mistCv, ringCv].forEach(c => {
+      c.width = Math.round(W * dpr);
+      c.height = Math.round(H * dpr);
+      c.style.width = W + 'px';
+      c.style.height = H + 'px';
+    });
+    rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    primeMist();
+    primeRain();
+  }
+
+  function primeMist() {
+    mctx.clearRect(0, 0, W, H);
+    const g = mctx.createRadialGradient(W / 2, H * 0.42, Math.min(W, H) * 0.1, W / 2, H * 0.45, Math.max(W, H) * 0.72);
+    g.addColorStop(0, 'rgba(168,190,212,0.10)');
+    g.addColorStop(1, 'rgba(168,190,212,0.26)');
+    mctx.fillStyle = g;
+    mctx.fillRect(0, 0, W, H);
+  }
+
+  function primeRain() {
+    rctx.clearRect(0, 0, W, H);
+    drops.length = 0;
+    const n = Math.round(Math.min(340, Math.max(90, (W * H) / 5200)));
+    for (let i = 0; i < n; i++) {
+      drops.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        len: 14 + Math.random() * 24,
+        spd: 480 + Math.random() * 400,
+        al: 0.16 + Math.random() * 0.2
+      });
+    }
+  }
+
+  // ---- mist / glass fog ----
+  function addFog() {
+    const g = mctx.createRadialGradient(W / 2, H * 0.42, Math.min(W, H) * 0.08, W / 2, H * 0.45, Math.max(W, H) * 0.72);
+    g.addColorStop(0, 'rgba(168,190,212,0.0035)');
+    g.addColorStop(1, 'rgba(168,190,212,0.028)');
+    mctx.fillStyle = g;
+    mctx.fillRect(0, 0, W, H);
+  }
+
+  function wipeAt(x, y) {
+    mctx.globalCompositeOperation = 'destination-out';
+    const g = mctx.createRadialGradient(x, y, 2, x, y, 52);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    mctx.fillStyle = g;
+    mctx.beginPath();
+    mctx.arc(x, y, 52, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.globalCompositeOperation = 'source-over';
+  }
+
+  // ---- wind gusts ----
+  function updateWind(now) {
+    if (now > gustTimer) {
+      gustTimer = now + 3500 + Math.random() * 4500;
+      windTarget = (Math.random() - 0.5) * 26;
+      gustEl.textContent = Math.abs(windTarget) > 14 ? 'heavy rain' : (Math.random() < 0.5 ? 'steady' : 'light breeze');
+    }
+    wind += (windTarget - wind) * 0.025;
+    intensityEl.textContent = String(Math.round(40 + Math.abs(wind) * 2.3 + 48)).padStart(3, '0') + '%';
+  }
+
+  // ---- rain streaks (drawn fresh each frame, no residue) ----
+  function drawRain() {
+    rctx.clearRect(0, 0, W, H);
+    const wx = wind * 2.4;           // horizontal drift in px per frame (60fps)
+    for (const d of drops) {
+      d.y += d.spd / 60;
+      d.x += wx;
+      if (d.y - d.len > H) { d.y = -d.len; d.x = Math.random() * W; }
+      if (d.x < -60) d.x = W + Math.random() * 20;
+      if (d.x > W + 60) d.x = -Math.random() * 20;
+      const x2 = d.x + wx * d.len * 60 / d.spd;   // where the streak head lands = true slant
+      const y2 = d.y + d.len;
+      const grd = rctx.createLinearGradient(d.x, d.y, x2, y2);
+      grd.addColorStop(0, 'rgba(235,248,255,0)');
+      grd.addColorStop(1, 'rgba(235,248,255,' + d.al + ')');
+      rctx.strokeStyle = grd;
+      rctx.lineWidth = 1 + (d.al > 0.3 ? 0.8 : 0);
+      rctx.lineCap = 'round';
+      rctx.beginPath();
+      rctx.moveTo(d.x, d.y);
+      rctx.lineTo(x2, y2);
+      rctx.stroke();
+    }
+  }
+
+  // ---- droplet tap-rings ----
+  function addRing(x, y) { rings.push({ x, y, r: 6, a: 0.8 }); }
+  function drawRings() {
+    gctx.clearRect(0, 0, W, H);
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i];
+      r.r += 5;                       // expanding
+      r.a *= 0.92;
+      if (r.a < 0.02) { rings.splice(i, 1); continue; }
+      gctx.strokeStyle = 'rgba(220,246,255,' + (r.a * 0.9).toFixed(3) + ')';
+      gctx.lineWidth = 1.5;
+      gctx.beginPath();
+      gctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      gctx.stroke();
+      // soft inner drop shadow ring
+      if (r.r < 30) {
+        gctx.globalCompositeOperation = 'destination-over';
+        gctx.fillStyle = 'rgba(190,230,255,' + (r.a * 0.05).toFixed(3) + ')';
+        gctx.beginPath();
+        gctx.arc(r.x, r.y, Math.max(1, 30 - r.r) + 4, 0, Math.PI * 2);
+        gctx.fill();
+        gctx.globalCompositeOperation = 'source-over';
+      }
+    }
+  }
+
+  // ---- lightning ----
+  function maybeFlash(now) {
+    if (now > lightningTimer) {
+      lightningEl.classList.remove('on');
+      void lightningEl.offsetWidth;
+      lightningEl.classList.add('on');
+      lightningTimer = now + 6500 + Math.random() * 7500;
+      setTimeout(() => lightningEl.classList.remove('on'), 900);
+    }
+  }
+
+  // ---- pointer: wipe = mousedown + move; click = droplet ----
+  let lastClick = 0;
+  window.addEventListener('pointerdown', e => { wiping = true; lastX = e.clientX; lastY = e.clientY; wipeAt(e.clientX, e.clientY); });
+  window.addEventListener('pointermove', e => {
+    if (wiping) { wipeAt((e.clientX + lastX) / 2, (e.clientY + lastY) / 2); wipeAt(e.clientX, e.clientY); lastX = e.clientX; lastY = e.clientY; }
+  });
+  window.addEventListener('pointerup', e => { wiping = false; });
+  window.addEventListener('click', e => {
+    const now = performance.now();
+    if (now - lastClick < 320) return;   // double-click handled elsewhere not needed
+    lastClick = now;
+    addRing(e.clientX, e.clientY);
+  });
+
+  let windTarget = 0;
+  let tPrev = performance.now();
+
+  function tick(now) {
+    updateWind(now);
+    drawRain();
+    addFog();
+    drawRings();
+    maybeFlash(now);
+    requestAnimationFrame(tick);
+  }
+  resize();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

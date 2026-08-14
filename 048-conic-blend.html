@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>conic blend 048</title>
+<style>
+  :root{
+    --hue:0deg;
+  }
+  @property --hue{
+    syntax:"<angle>";initial-value:0deg;inherits:true;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:#030304;
+    overflow:hidden;
+    min-height:100dvh;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:#fff;
+  }
+  .scene{
+    position:fixed;inset:0;overflow:hidden;
+  }
+  .disc{
+    position:absolute;left:50%;top:50%;
+    border-radius:50%;
+    will-change:transform,filter;
+  }
+  .d1{
+    width:130vmax;height:130vmax;margin-left:-65vmax;margin-top:-65vmax;
+    background:conic-gradient(from 0deg at 50% 50%,
+      #ff0040,#ff8000,#f7ff00,#00ff80,#00ffff,#4050ff,#b000ff,#ff0080,#ff0040);
+    filter:blur(46px) hue-rotate(var(--hue));
+    animation:spin1 39s linear infinite;
+  }
+  .d2{
+    width:86vmax;height:86vmax;margin-left:-43vmax;margin-top:-43vmax;
+    background:conic-gradient(from 0deg at 50% 50%,
+      rgba(255,0,220,0.9),rgba(0,255,250,0.9),rgba(255,0,220,0.9));
+    filter:blur(58px) hue-rotate(var(--hue));
+    animation:spin2 27s linear infinite reverse;
+  }
+  .d3{
+    width:52vmax;height:52vmax;margin-left:-26vmax;margin-top:-26vmax;
+    background:conic-gradient(from 0deg at 50% 50%,
+      #ffffff,#ffe600,#00b3ff,rgba(255,230,0,0.2),#ffffff);
+    filter:blur(70px) hue-rotate(var(--hue));
+    animation:spin3 17s linear infinite;
+  }
+  @keyframes spin1{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+  @keyframes spin2{from{transform:rotate(360deg)}to{transform:rotate(0deg)}}
+  @keyframes spin3{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+  @keyframes huecycle{from{--hue:0deg}to{--hue:360deg}}
+
+  .scene{animation:huecycle 16s linear infinite}
+
+  /* vignette + scanline-breath so it still reads as a screen */
+  .vignette{
+    position:fixed;inset:0;pointer-events:none;z-index:2;
+    background:radial-gradient(140% 100% at 50% 50%,transparent 55%,rgba(0,0,0,0.85) 100%);
+  }
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:3;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,0.06) 0 1px,transparent 1px 3px);
+    opacity:.7;
+  }
+
+  .caption{
+    position:fixed;inset:0;z-index:4;pointer-events:none;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    mix-blend-mode:difference;color:#fff;
+    font-weight:200;letter-spacing:.6em;text-transform:uppercase;
+    font-size:clamp(12px,2.2vw,20px);text-align:center;padding:2em;
+    text-shadow:0 0 2px rgba(255,255,255,0.6);
+  }
+  .caption small{
+    margin-top:1.4em;font-size:clamp(9px,1.2vw,11px);letter-spacing:.5em;opacity:.75;
+  }
+
+  .ui{
+    position:fixed;left:0;bottom:0;z-index:5;padding:clamp(16px,3.5vw,28px);
+    display:flex;flex-direction:column;gap:14px;align-items:flex-start;
+  }
+  .pills{display:flex;gap:8px;flex-wrap:wrap}
+  .pill{
+    font:inherit;font-size:clamp(9px,1.2vw,11px);letter-spacing:.22em;text-transform:uppercase;
+    color:rgba(255,255,255,0.65);background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.25);
+    padding:9px 16px;border-radius:999px;cursor:pointer;
+    backdrop-filter:blur(6px);
+    transition:color .2s,background .2s,border-color .2s,transform .1s;
+  }
+  .pill:hover{color:#fff;border-color:rgba(255,255,255,0.7)}
+  .pill:active{transform:scale(.94)}
+  .pill.on{background:#fff;color:#000;border-color:#fff}
+  .pill:focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+  .storm{
+    font:inherit;font-size:clamp(9px,1.2vw,11px);letter-spacing:.22em;text-transform:uppercase;
+    color:#ffd9a0;background:rgba(40,20,0,0.35);border:1px solid rgba(255,200,120,0.4);
+    padding:11px 20px;border-radius:999px;cursor:pointer;
+    transition:transform .1s,filter .2s;
+  }
+  .storm:hover{filter:brightness(1.25)}
+  .storm:active{transform:scale(.94)}
+  .storm:focus-visible{outline:2px solid #ffd9a0;outline-offset:2px}
+  .storm.running{animation:pulse 0.5s ease-in-out infinite}
+  @keyframes pulse{50%{transform:scale(1.07)}}
+</style>
+</head>
+<body>
+  <div class="scene" id="scene">
+    <div class="disc d1"></div>
+    <div class="disc d2"></div>
+    <div class="disc d3"></div>
+  </div>
+  <div class="vignette"></div>
+  <div class="caption">conic<br><small>rotating fields · blend meditation</small></div>
+  <div class="ui">
+    <div class="pills" id="pills">
+      <button class="pill on" data-mode="normal" type="button">normal</button>
+      <button class="pill" data-mode="screen" type="button">screen</button>
+      <button class="pill" data-mode="overlay" type="button">overlay</button>
+      <button class="pill" data-mode="soft-light" type="button">soft-light</button>
+      <button class="pill" data-mode="difference" type="button">difference</button>
+    </div>
+    <button class="storm" id="storm" type="button">random storm</button>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+  var scene=document.getElementById("scene");
+  var discs=scene.querySelectorAll(".disc");
+  var pills=document.querySelectorAll(".pill");
+  var stormBtn=document.getElementById("storm");
+  var MODES=["normal","screen","overlay","soft-light","difference"];
+
+  function applyMode(mode){
+    for(var i=0;i<discs.length;i++){discs[i].style.mixBlendMode=mode==="normal"?"":mode;}
+  }
+  function setActive(pill){
+    for(var i=0;i<pills.length;i++)pills[i].classList.toggle("on",pills[i]===pill);
+  }
+
+  pills.forEach(function(p){
+    p.addEventListener("click",function(){
+      setActive(p);
+      applyMode(p.getAttribute("data-mode"));
+      clearInterval(stormBtn._iv);
+      stormBtn.classList.remove("running");
+    });
+  });
+
+  /* random storm: 3s of rapid mode morphing */
+  stormBtn.addEventListener("click",function(){
+    clearInterval(stormBtn._iv);
+    stormBtn.classList.add("running");
+    var end=Date.now()+3000;
+    var pick=function(){return MODES[(Math.random()*MODES.length)|0];};
+    stormBtn._iv=setInterval(function(){
+      if(Date.now()>end){
+        clearInterval(stormBtn._iv);
+        stormBtn.classList.remove("running");
+        applyMode("screen");
+        for(var i=0;i<pills.length;i++)pills[i].classList.toggle("on",pills[i].getAttribute("data-mode")==="screen");
+        return;
+      }
+      applyMode(pick());
+    },90);
+    // instant first flip
+    applyMode(pick());
+  });
+
+  applyMode("screen");
+})();
+</script>
+</body>
+</html>

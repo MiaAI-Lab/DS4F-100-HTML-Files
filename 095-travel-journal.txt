@@ -1,0 +1,36 @@
+TITLE: Travel Journal
+PROMPT: Design a beautifully long, scroll-told passport journal of a world
+tour, on a cream paper ground (passport cream #f5efdc, ink #1f1b16, wax-seal
+red #a81f24, gold accents). Open with a full-height cover — an embossed,
+small-capped serif title "ATLAS OF WANDERING" over a double hairline frame,
+subtle paper gradient, four visa "arrival" stamps that stamp themselves in
+with a springy scale bounce after loading, and a slow scroll cue. Then four
+chapters in alternating layouts (Kyoto, Marrakech, Lisbon, Reykjavik): each
+holds serif prose with mono city captions, a rotated hollow-bordered mono stamp
+that snaps in when the chapter is scrolled into view, and a 3:4 "postcard"
+tile whose gradient-tinted face flips open from its left edge like a hinge (a
+per-city kanji/letter glyph watermark and a mono timestamp). A parchment map
+chapter draws a hand-dotted red route between city nodes on a canvas — the
+dashed path marches along its curve when scrolled into view — with city chips
+that reveal travel facts on hover. A "visa" page asks the visitor to hold a
+press stamp for 1.4s: a red progress ring fills and the form is overstamped
+"DEPARTURE — APPROVED" at a slight angle. End on a signature page with two
+cursive names and a small-print footer. Interactions use IntersectionObserver,
+perspective page-flip reveals, stamp bounce-scale transitions, a canvas route
+animation with dashoffset, and a hold-to-press progress ring. serif title, mono
+stamp type.
+DESCRIPTION: A stationary-gothic love letter to travel, engineered as a
+scrolling ritual. For daydreamers who keep ticket stubs, collect stamps, and
+believe a page of paper can hold a feeling. The cream palette, embossed caps
+and wax-seal red make every section feel like an artifact; the hinge-flipping
+postcards, rubber-stamping arrivals and the hold-to-press exit visa turn plain
+scrolling into ceremony. It is deliberately slow — the reward is in the
+unfolding.
+TECHNIQUES: IntersectionObserver scroll reveals, CSS 3D hinge postcard flips
+(rotateY), stamp bounce-scale stamp-in, canvas route drawing with animated
+lineDashOffset, press-and-hold progress ring, embossed gradient-clip caps,
+hollow-stamp typography, parchment gradients, hover fact chips
+INTERACTION: scroll reveals chapters, stamps them in and animates the map
+route; hovering a map city shows a travel fact; the exit-stamp circle must be
+held for 1.4s to press it, over-stamping the passport form with an approval;
+fully responsive down to small phones where postcards stack.

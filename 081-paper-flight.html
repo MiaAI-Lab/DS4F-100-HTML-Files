@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>081 — paper flight</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    overflow: hidden;
+    background: #bfe3ff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  canvas#sky { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  .ui { position: fixed; z-index: 5; user-select: none; }
+  #caption {
+    left: max(18px, 3vw); bottom: 24px;
+    color: #3a4c6d; font-size: clamp(12px, 2.1vw, 16px); letter-spacing: 0.05em;
+    line-height: 1.55; text-shadow: 0 1px 0 rgba(255,255,255,.55);
+  }
+  #caption b { display: block; font-size: clamp(19px, 3.5vw, 30px); font-weight: 800;
+    letter-spacing: 0.09em; color: #2c3b57; }
+  #windbox {
+    right: max(16px, 2.6vw); top: 22px; text-align: right;
+    font-size: clamp(10px, 1.8vw, 13px); font-weight: 700; letter-spacing: 0.14em;
+    text-transform: uppercase; color: #5d6f92;
+  }
+  #windval { display: inline-block; min-width: 2.8ch; color: #2c3b57; font-weight: 900; }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: clamp(130px, 22vw, 230px);
+    height: 30px; background: transparent; cursor: pointer; margin-top: 2px;
+  }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 6px; border-radius: 6px;
+    background: rgba(235, 244, 255, 0.85);
+    box-shadow: 0 1px 8px rgba(48, 62, 90, 0.3);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; margin-top: -9px;
+    width: 24px; height: 24px; border-radius: 60% 40% 55% 45%;
+    background: #f3efe4; border: 3px solid #8fa3c4;
+    box-shadow: 0 2px 8px rgba(44, 59, 87, .45);
+  }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 6px; background: rgba(235,244,255,.85); }
+  input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 60% 40% 55% 45%; background: #f3efe4; border: 3px solid #8fa3c4; }
+  input[type=range]:focus-visible { outline: 0; }
+  input[type=range]:focus-visible::-webkit-slider-thumb { border-color: #2c3b57; }
+  #hint { left: 18px; top: 18px; font-size: clamp(10px,1.6vw,12px); color: rgba(58,76,109,.7); letter-spacing: .2em; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="ui" id="hint">081 &middot; sky playground</div>
+<div class="ui" id="caption"><b>PAPER FLIGHT</b>drag to throw &middot; double-click for a flock</div>
+<div class="ui" id="windbox">wind <output id="windval">50</output>
+  <input type="range" id="wind" min="0" max="100" value="50">
+</div>
+<script>
+"use strict";
+const cv = document.getElementById("sky");
+const ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + "px"; cv.style.height = H + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ---------- wind field (layered curl) ---------- */
+const WIND_VALUE = document.getElementById("wind");
+const WIND_OUT = document.getElementById("windval");
+let windTarget = 0.5;
+WIND_VALUE.addEventListener("input", () => {
+  windTarget = WIND_VALUE.value / 100;
+  WIND_OUT.textContent = WIND_VALUE.value;
+});
+let wind = 0.5;
+
+function pot(x, y, t) {
+  return Math.sin(x * 0.006 + t * 0.7) * Math.cos(y * 0.008 + t * 0.45)
+       + 0.33 * Math.sin((x + y) * 0.004 + t * 0.9) * Math.cos((y - x) * 0.005 + t * 0.55)
+       + 0.2  * Math.sin(x * 0.011 - t * 0.6) * Math.cos(y * 0.001 + t * 0.3);
+}
+function sampleWind(x, y, t) {
+  const e = 26;
+  const p1 = pot(x + e, y, t) - pot(x - e, y, t);
+  const p2 = pot(x, y + e, t) - pot(x, y - e, t);
+  // curl of scalar field -> ( -dPot/dy, dPot/dx ) already small; amplify
+  return { x: -p2 * 7, y: p1 * 7 };
+}
+
+/* ---------- paper planes ---------- */
+const planes = [];
+const MAX_TRAIL = 90;
+
+function spawnPlane(x, y, vx, vy) {
+  planes.push({ x, y, vx, vy, angle: Math.atan2(vy, vx), prevAngle: Math.atan2(vy, vx),
+    bank: 0, trail: [], age: 0 });
+}
+
+function drawPlane(p) {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(Math.atan2(p.vy, p.vx));
+  const len = 26, w = 17;
+  // folded-paper facets: top wing (crease) lighter, bottom wing shadow, nose outline
+  ctx.beginPath();                      // nose
+  ctx.moveTo(len, 0);
+  ctx.lineTo( -4, -w * 0.42 );
+  ctx.lineTo( -6, 0 );
+  ctx.lineTo( -4, w * 0.42 );
+  ctx.closePath();
+  ctx.fillStyle = "#f3efe4";
+  ctx.fill();
+  ctx.strokeStyle = "#c9bfa6"; ctx.lineWidth = 1.5; ctx.stroke();
+
+  ctx.beginPath();                      // near wing fold
+  ctx.moveTo(len * 0.72, -1);
+  ctx.lineTo(-10, -w * 0.9);
+  ctx.lineTo(-2, -4);
+  ctx.closePath();
+  ctx.fillStyle = "#e9e0c6";
+  ctx.fill();
+  ctx.beginPath();                      // far wing visible under
+  ctx.moveTo(len * 0.72, 1);
+  ctx.lineTo(-10, w * 0.9);
+  ctx.lineTo(-2, 4);
+  ctx.closePath();
+  ctx.fillStyle = "#cbbfa2";
+  ctx.fill();
+  // crease line
+  ctx.beginPath(); ctx.moveTo(len, 0); ctx.lineTo(-10, 0);
+  ctx.strokeStyle = "rgba(120,105,70,.65)"; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.restore();
+}
+
+function addTrailPoint(p) {
+  p.trail.push({ x: p.x, y: p.y });
+  if (p.trail.length > MAX_TRAIL) p.trail.shift();
+}
+function drawTrail(p) {
+  if (p.trail.length < 3) return;
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  for (let i = 1; i < p.trail.length; i++) {
+    const f = i / p.trail.length;
+    ctx.strokeStyle = "rgba(250,252,255," + (0.14 * f * f).toFixed(3) + ")";
+    ctx.lineWidth = 1 + 2.4 * f * f;
+    ctx.beginPath();
+    ctx.moveTo(p.trail[i - 1].x, p.trail[i - 1].y);
+    ctx.lineTo(p.trail[i].x, p.trail[i].y);
+    ctx.stroke();
+  }
+}
+
+const G = 0.03;        // gravity px/frame^2
+function stepPlane(p, dt) {
+  const wv = sampleWind(p.x, p.y, t);
+  const drag = 0.0009 * Math.hypot(p.vx, p.vy);
+  // wind applies as force; drag opposes velocity; gravity pulls down slightly
+  p.vx += (wv.x * wind * 0.9 - p.vx * drag) * dt;
+  p.vy += (wv.y * wind * 0.9 + G - p.vy * drag) * dt;
+  // heading from velocity with momentum smoothing; bank from turn rate
+  const want = Math.atan2(p.vy, p.vx);
+  let d = want - p.angle;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  p.angle += d * Math.min(1, 0.08 * dt);
+  p.bank += (Math.max(-1.1, Math.min(1.1, d * 2.4)) - p.bank) * 0.06 * dt;
+  p.x += p.vx * dt; p.y += p.vy * dt;
+  p.age += dt;
+  addTrailPoint(p);
+  // recycle planes that leave the viewport far
+  if (p.x > W + 340 || p.x < -340 || p.y > H + 340 || p.y < -340) {
+    p.dead = true;
+  }
+}
+
+/* ---------- sky background ---------- */
+let horizonY = 0;
+function drawSky() {
+  horizonY = H * 0.86;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#bfe3ff");
+  g.addColorStop(0.72, "#bfe3ff");
+  g.addColorStop(0.9, "#ffe9c4");
+  g.addColorStop(1, "#ffe9c4");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // sun glow
+  const sx = W * 0.5, sy = H * 0.42, sr = Math.min(W, H) * 0.5;
+  const rg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+  rg.addColorStop(0, "rgba(255,250,230,0.9)");
+  rg.addColorStop(0.35, "rgba(255,246,215,0.28)");
+  rg.addColorStop(1, "rgba(255,246,215,0)");
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, W, horizonY);
+  // ground
+  const gg = ctx.createLinearGradient(0, horizonY, 0, H);
+  gg.addColorStop(0, "#e9dbb8"); gg.addColorStop(1, "#d6c49e");
+  ctx.fillStyle = gg; ctx.fillRect(0, horizonY, W, H - horizonY);
+  ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(0, horizonY); ctx.lineTo(W, horizonY); ctx.stroke();
+  // faint hill bumps
+  ctx.fillStyle = "rgba(230,215,180,.45)";
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  for (let x = 0; x <= W; x += 6) {
+    const y = horizonY - Math.abs(Math.sin(x * 0.012 + 1.3)) * H * 0.05;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+}
+
+let t = 0;
+function frame() {
+  t += 1;
+  wind += (windTarget - wind) * 0.02;
+  drawSky();
+  for (const p of planes.slice()) {
+    stepPlane(p, 1);
+    drawTrail(p);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(Math.atan2(p.vy, p.vx));
+    ctx.scale(1 - Math.min(0.25, Math.abs(p.bank) * 0.15), 1);
+    drawPlane(p);
+    ctx.restore();
+  }
+  // remove dead + cap
+  for (let i = planes.length - 1; i >= 0; i--) if (planes[i].dead) planes.splice(i, 1);
+  if (planes.length > 26) planes.splice(0, planes.length - 26);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- interaction ---------- */
+let drag = null;
+let flockTimer = 0;
+
+function launchFrom(x1, y1, x2, y2) {
+  let dx = (x2 - x1) * 0.28, dy = (y2 - y1) * 0.28;
+  const sp = Math.hypot(dx, dy);
+  if (sp < 1.5) { dx = Math.cos(-Math.PI / 2) * 6; dy = -6; }
+  spawnPlane(x2, y2, dx, dy);
+}
+cv.addEventListener("pointerdown", (e) => {
+  const r = cv.getBoundingClientRect();
+  drag = { x: e.clientX - r.left, y: e.clientY - r.top };
+});
+cv.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const r = cv.getBoundingClientRect();
+  drag.cx = e.clientX - r.left; drag.cy = e.clientY - r.top;
+});
+cv.addEventListener("pointerup", (e) => {
+  if (!drag) return;
+  const r = cv.getBoundingClientRect();
+  const cx = e.clientX - r.left, cy = e.clientY - r.top;
+  launchFrom(drag.x, drag.y, cx, cy);
+  drag = null;
+});
+cv.addEventListener("dblclick", (e) => {
+  const r = cv.getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  const a = -Math.PI * (0.48 + 0.06 * Math.random());
+  const base = Math.min(9, 4 + Math.random() * 5);
+  for (let i = -1; i <= 1; i++) {
+    spawnPlane(x + i * 14, y + Math.abs(i) * 8,
+      Math.cos(a + i * 0.14) * base, Math.sin(a + i * 0.14) * base);
+  }
+});
+
+/* a couple of planes already in flight */
+setTimeout(() => {
+  spawnPlane(W * 0.2, H * 0.25, 6, -2.4);
+  spawnPlane(W * 0.35, H * 0.18, 5, -1.2);
+  spawnPlane(W * 0.09, H * 0.4, 4.4, -3.4);
+}, 60);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

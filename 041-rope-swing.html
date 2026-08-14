@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rope Swing — Sunset Playground</title>
+<style>
+  :root { --oak: #7a4a21; --scarf: #d64550; --grass: #2c1d12; --peach: #ffd9a8; --lav: #b7a6d9; --dusk: #4a3a68; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    height: 100dvh; overflow: hidden;
+    font-family: "Comic Sans MS", Chalkboard, "Segoe UI", Roboto, system-ui, Arial, sans-serif;
+    background: linear-gradient(180deg, var(--peach) 0%, #ffc9ab 22%, #e8a9c4 46%, var(--lav) 68%, var(--dusk) 100%);
+    color: #fff;
+  }
+  .sun { position: absolute; left: 12vw; top: 16vh; width: 16vmin; height: 16vmin; border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, #fff5e0 0%, #ffd9a8 45%, rgba(255,217,168,0) 70%);
+    box-shadow: 0 0 80px rgba(255, 217, 168, 0.55);
+    animation: sunGlow 6s ease-in-out infinite; }
+  @keyframes sunGlow { 0%,100% { transform: scale(1); opacity: .9 } 50% { transform: scale(1.05); opacity: 1 } }
+  .horizon { position: absolute; left: 0; right: 0; bottom: 0; height: 26vh;
+    background: linear-gradient(180deg, #3a2818 0%, #2c1d12 40%, #231710 100%); }
+  .horizon::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 6px;
+    background: linear-gradient(180deg, rgba(255,220,160,.9), rgba(255,220,160,0)); }
+  .bar { position: absolute; top: 12vh; left: 50%; transform: translateX(-50%);
+    width: min(60vw, 680px); height: 14px; }
+  .bar .beam { width: 100%; height: 10px; border-radius: 6px;
+    background: linear-gradient(180deg, #9a6a2c, #5d3a16); }
+  .bar .post { position: absolute; width: 12px; height: 14px; bottom: -14px;
+    border-radius: 3px; background: #5d3a16; }
+  .bar .post.l { left: 3vw; } .bar .post.r { right: 3vw; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 5; touch-action: none; }
+  .caption { position: absolute; left: 20px; bottom: 16px; z-index: 9;
+    font-size: clamp(13px, 2.2vh, 17px); letter-spacing: .04em; color: rgba(255,238,220,.85);
+    text-shadow: 0 1px 8px rgba(40,20,0,.5); font-weight: 700; }
+  .caption small { display: block; font-size: clamp(10px, 1.6vh, 13px); font-weight: 500; color: rgba(255,238,220,.55); }
+  .hint { position: absolute; top: 16px; right: 20px; z-index: 9; font-size: clamp(11px, 1.8vh, 14px);
+    color: rgba(70,50,90,.8); background: rgba(255,255,255,.25); padding: 8px 14px; border-radius: 999px;
+    backdrop-filter: blur(4px); border: 1px solid rgba(255,255,255,.35); }
+  .hint b { color: #4a2a12; }
+</style>
+</head>
+<body>
+  <div class="sun"></div>
+  <div class="horizon"></div>
+  <div class="bar"><div class="beam"></div><div class="post l"></div><div class="post r"></div></div>
+  <canvas id="scene"></canvas>
+  <div class="caption">Rope Swing <small>click the bar · drag to pump · release to fly</small></div>
+  <div class="hint"><b>⌄</b> grab the bar</div>
+
+<script>
+(function () {
+  "use strict";
+  var cvs = document.getElementById("scene"), ctx = cvs.getContext("2d");
+  var W = 0, H = 0, DPR = 1;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cvs.width = Math.round(W * DPR); cvs.height = Math.round(H * DPR);
+    cvs.style.width = W + "px"; cvs.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    layoutScene();
+  }
+
+  var barY = 0, barX = 0, barHalf = 0;
+  var scene = null;
+
+  function layoutScene() {
+    barY = H * 0.12; barHalf = Math.min(W * 0.30, 340); barX = W / 2;
+    if (scene) scene.anchorY = barY;
+    buildSky();
+    resetRope();
+    buildLeaves();
+  }
+
+  /* ------- sky/fills ------- */
+  function buildSky() { /* handled by CSS: sun, gradient, grass */ }
+
+  /* ------- rope (verlet) ------- */
+  var SEG = 14, rope = null;
+  var GRAB = -1, dragging = false;
+
+  function resetRope(anchorX) {
+    var ax = (typeof anchorX === "number") ? anchorX : barX;
+    var len = Math.min(Math.max(barY + 180, barY + 320), H * 0.78);
+    var n = Math.max(8, Math.round(len / SEG));
+    var dir = Math.random() < 0.5 ? -1 : 1;
+    var p = [];
+    for (var i = 0; i < n; i++) {
+      p.push({ x: ax, y: barY + i * SEG, px: ax + dir * 2, py: barY + i * SEG, pin: (i === 0) });
+    }
+    p[0].x = ax; p[0].y = barY; p[0].px = ax; p[0].py = barY;
+    rope = { pts: p, trail: [] };
+    GRAB = n - 1;
+  }
+
+  function physics(dt) {
+    if (!rope) return;
+    var pts = rope.pts, i, j;
+    var g = 0.00024 * dt * dt * 60 * 60; // scaled gravity per frame
+    for (i = 0; i < pts.length; i++) {
+      var q = pts[i];
+      if (q.pin) { q.px = q.x; q.py = q.y; continue; }
+      var vx = (q.x - q.px) * 0.992;
+      var vy = (q.y - q.py) * 0.992 + g;
+      q.px = q.x; q.py = q.y;
+      q.x += vx; q.y += vy;
+      // floor collision: rope stops at grass level
+      if (q.y > H * 0.76) { q.y = H * 0.76; q.py = q.y; }
+    }
+    for (j = 0; j < 6; j++) {
+      for (i = 0; i < pts.length - 1; i++) {
+        var a = pts[i], b = pts[i + 1];
+        var dx = b.x - a.x, dy = b.y - a.y;
+        var d = Math.sqrt(dx * dx + dy * dy) || 1;
+        var diff = (d - SEG) / d;
+        if (!a.pin) { a.x += dx * diff * 0.5; a.y += dy * diff * 0.5; }
+        if (!b.pin) { b.x -= dx * diff * 0.5; b.y -= dy * diff * 0.5; }
+      }
+      // re-pin base
+      var h = rope.pts[0];
+      h.x = rope.anchorX; h.y = barY; h.px = h.x; h.py = h.y;
+      var last = pts[pts.length - 1];
+      if (last.y > H * 0.76) { last.y = H * 0.76; last.py = last.y; }
+    }
+  }
+
+  function setAnchor() {
+    if (rope) { rope.anchorX = clamp(rope.pts[0].x, barX - barHalf, barX + barHalf); }
+  }
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+  /* ------- figure ------- */
+  var figAngle = 0;
+
+  function drawFigure(x, y, angle, size, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    var s = size || 1;
+    // body leaning back, arms forward-up to grip
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#3a1616";
+    ctx.fillStyle = "#3a1616";
+    ctx.lineWidth = 7 * s;
+    // head
+    ctx.beginPath();
+    ctx.arc(8 * s, -34 * s, 11 * s, 0, Math.PI * 2);
+    ctx.fill();
+    // torso
+    ctx.beginPath();
+    ctx.moveTo(0, -22 * s); ctx.lineTo(-6 * s, 2 * s);
+    ctx.stroke();
+    // arms reaching toward grip (grip is at origin area)
+    ctx.beginPath();
+    ctx.moveTo(0, -20 * s); ctx.lineTo(16 * s, -34 * s); ctx.lineTo(24 * s, -40 * s);
+    ctx.moveTo(0, -20 * s); ctx.lineTo(-12 * s, -22 * s);
+    ctx.stroke();
+    // legs
+    ctx.beginPath();
+    ctx.moveTo(-6 * s, 2 * s); ctx.lineTo(-16 * s, 20 * s);
+    ctx.moveTo(-6 * s, 2 * s); ctx.lineTo(4 * s, 22 * s);
+    ctx.stroke();
+    // scarf
+    ctx.strokeStyle = "#d64550";
+    ctx.lineWidth = 5 * s;
+    ctx.beginPath();
+    ctx.moveTo(-4 * s, -16 * s); ctx.lineTo(-22 * s, -10 * s);
+    ctx.moveTo(-4 * s, -15 * s); ctx.lineTo(-14 * s, -20 * s);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /* ------- leaves ------- */
+  var leaves = [];
+  function buildLeaves() {
+    leaves = [];
+    for (var i = 0; i < 30; i++) {
+      leaves.push({
+        x: Math.random() * W, y: -20 - Math.random() * H,
+        r: 2.5 + Math.random() * 4,
+        vy: 20 + Math.random() * 35,
+        ax: Math.random() * 40 - 20,
+        sway: Math.random() * 6.28,
+        swaySpeed: 1 + Math.random() * 2,
+        phase: Math.random() * 6.28,
+        color: Math.random() < 0.5 ? "#e8a96b" : "#c98a4e"
+      });
+    }
+  }
+  function updateLeaves(dt) {
+    var s = dt / 1000;
+    for (var i = 0; i < leaves.length; i++) {
+      var l = leaves[i];
+      l.y += l.vy * s;
+      l.x += (wind() * 60 + l.ax) * s + Math.sin(l.sway += l.swaySpeed * s * 0.06) * 0.4;
+      if (l.y > H - H * 0.05) { l.y = -20 - Math.random() * H; l.x = Math.random() * W; l.r = 2 + Math.random() * 4; }
+    }
+  }
+  function drawLeaves() {
+    for (var i = 0; i < leaves.length; i++) {
+      var l = leaves[i];
+      ctx.save();
+      ctx.translate(l.x, l.y);
+      ctx.rotate(l.sway * 0.4);
+      ctx.fillStyle = l.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, l.r * 1.6, l.r, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  var gust = 0;
+  function wind() { return Math.sin(Date.now() / 9000) * 0.8 + gust; }
+
+  /* ------- release projectile ------- */
+  var proj = null;
+  function letGo() {
+    if (!rope) return;
+    var tail = rope.pts[GRAB];
+    var prev = rope.pts[GRAB - 1];
+    var angle = Math.atan2(tail.y - prev.y, tail.x - prev.x) + Math.PI / 2;
+    var vel = { x: (tail.x - tail.px), y: (tail.y - tail.py) };
+    proj = { x: tail.x, y: tail.y, vx: vel.x, vy: vel.y, angle: angle, va: 0, alpha: 1, active: true };
+    rope.fade = 1;
+  }
+
+  /* ------- input ------- */
+  var pump = false;
+  cvs.addEventListener("pointerdown", function (e) {
+    var x = e.clientX, y = e.clientY;
+    if (Math.abs(y - barY) < 40 && Math.abs(x - barX) <= barHalf + 30) {
+      if (e.detail === 2) { resetRope(clamp(x, barX - barHalf, barX + barHalf)); return; }
+      // hang a rope from the nearest bar point
+      resetRope(clamp(x, barX - barHalf, barX + barHalf));
+      dragging = true;
+      pumpPointer = { x: x, y: y };
+    }
+  });
+  var pumpPointer = null;
+  window.addEventListener("pointermove", function (e) {
+    if (dragging && pumpPointer) { pumpPointer.x = e.clientX; pumpPointer.y = e.clientY; }
+  });
+  window.addEventListener("pointerup", function () {
+    if (dragging && rope) { letGo(); dragging = false; }
+  });
+  cvs.addEventListener("dblclick", function (e) {
+    var x = e.clientX;
+    if (Math.abs(x - barX) <= barHalf + 40) {
+      resetRope(clamp(x, barX - barHalf, barX + barHalf));
+    }
+  });
+
+  /* ------- main loop ------- */
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(40, now - last); last = now;
+    var step = dt / 16.667;
+    // pump: move grab point toward pointer
+    if (dragging && pumpPointer && rope) {
+      var tail = rope.pts[GRAB];
+      var tx = pumpPointer.x, ty = pumpPointer.y;
+      var dx = tx - tail.x, dy = ty - tail.y;
+      var d = Math.sqrt(dx * dx + dy * dy) || 1;
+      var pull = Math.min(34 * step, d);
+      tail.x += dx / d * pull;
+      tail.y += dy / d * pull;
+      // do extra constraint iterations along the chain to propagate the pull
+      for (var k = 0; k < 3; k++) {
+        for (var i = rope.pts.length - 1; i > 0; i--) {
+          var a = rope.pts[i], b = rope.pts[i - 1];
+          var dx2 = a.x - b.x, dy2 = a.y - b.y;
+          var dl = Math.sqrt(dx2 * dx2 + dy2 * dy2) || 1;
+          var diff2 = (dl - SEG) / dl;
+          b.x += dx2 * diff2 * 0.5; b.y += dy2 * diff2 * 0.5;
+          a.x -= dx2 * diff2 * 0.5; a.y -= dy2 * diff2 * 0.5;
+        }
+        var h = rope.pts[0];
+        h.x = rope.anchorX; h.y = barY; h.px = h.x; h.py = h.y;
+      }
+    }
+    physics(step);
+    updateLeaves(dt);
+
+    // fade rope on release
+    if (rope && rope.fade !== undefined) {
+      rope.fade -= 0.025 * step;
+      if (rope.fade <= 0) rope = null;
+    }
+
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  function trail() {
+    if (!rope) return [];
+    // capture grip path for rope blur at speed
+    var t = rope.pts[GRAB];
+    var spd = Math.hypot(t.x - t.px, t.y - t.py);
+    rope.trail.push({ x: t.x, y: t.y, spd: spd });
+    if (rope.trail.length > 24) rope.trail.shift();
+    return rope.trail;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    // leaves behind rope
+    drawLeaves();
+
+    // falling figure (projectile)
+    if (proj && proj.active) {
+      proj.vy += 0.0028 * (50 / 16.67);
+      proj.vx *= 0.995;
+      proj.x += proj.vx * 1.15; proj.y += proj.vy * 1.15;
+      proj.angle += proj.va;
+      drawFigure(proj.x, proj.y, proj.angle + Math.PI / 2, 1, proj.alpha);
+      proj.alpha -= 0.012;
+      if (proj.y > H * 0.8 || proj.alpha <= 0) proj = null;
+    }
+
+    if (rope) {
+      var pts = rope.pts;
+      var alpha = (rope.fade !== undefined) ? Math.max(rope.fade, 0) : 1;
+      // rope body
+      ctx.strokeStyle = "#7a4a21";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke();
+      // highlight thread
+      ctx.strokeStyle = "rgba(255,220,170," + (0.4 * alpha) + ")";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x + 2, pts[0].y);
+      for (var i2 = 1; i2 < pts.length; i2++) ctx.lineTo(pts[i2].x + 2, pts[i2].y);
+      ctx.stroke();
+
+      var tail = pts[GRAB];
+      var prev = pts[GRAB - 1];
+      figAngle = Math.atan2(tail.y - prev.y, tail.x - prev.x) + Math.PI / 2;
+      drawFigure(tail.x, tail.y, figAngle, 1, alpha * 0.92);
+
+      // high-speed afterimage
+      var spd = Math.hypot(tail.x - tail.px, tail.y - tail.py);
+      if (spd > 7) {
+        ctx.globalAlpha = alpha * 0.35;
+        drawFigure(tail.x - (tail.x - tail.px), tail.y - (tail.y - tail.py), figAngle, 0.9, 0.3);
+      }
+    }
+  }
+
+  resize();
+  window.addEventListener("resize", resize);
+  window.addEventListener("resize", layoutScene);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

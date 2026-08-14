@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ring of Saturn · 071</title>
+<style>
+  :root{
+    --bg:#030408;
+    --cream:#e8c39e;
+    --ice:#f2ede4;
+    --cyan:#7de2ff;
+    --dim:#55627a;
+    --text:#cbd5e1;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:var(--bg);overflow:hidden;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    color:var(--text)}
+  canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hud{position:fixed;top:18px;left:20px;z-index:5;font-size:11px;
+    letter-spacing:.14em;line-height:2.0;color:var(--dim)}
+  #hud b{color:var(--ice);font-weight:400}
+  .row{display:flex;gap:12px;align-items:baseline}
+  .prompt{position:fixed;top:18px;right:20px;z-index:5;font-size:10px;
+    letter-spacing:.3em;color:var(--dim);text-align:right;line-height:2}
+  .prompt .flash{color:var(--cyan)}
+  #help{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+    z-index:5;text-align:center;font-size:11px;letter-spacing:.08em;
+    color:var(--dim);white-space:nowrap}
+  #help kbd{background:#0a0f18;border:1px solid #1d2634;border-radius:4px;
+    padding:2px 7px;margin:0 2px;color:var(--ice);font-family:inherit}
+  #help .hot{color:var(--cyan)}
+  button#reset{position:fixed;bottom:20px;right:20px;z-index:6;
+    background:transparent;border:1px solid #1d2a3c;border-radius:6px;
+    color:var(--text);font-family:inherit;font-size:11px;letter-spacing:.14em;
+    padding:8px 14px;cursor:pointer;transition:all .25s ease}
+  button#reset:hover{border-color:var(--cyan);color:var(--cyan);
+    box-shadow:0 0 18px rgba(125,226,255,.25)}
+  button#reset:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  #alert{position:fixed;top:56%;left:50%;transform:translate(-50%,-50%) scale(.6);
+    opacity:0;pointer-events:none;font-size:12px;letter-spacing:.4em;
+    color:var(--cream);transition:opacity .5s,transform .5s;z-index:4}
+  #alert.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  @media(max-width:560px){#help{display:none}.prompt{display:none}}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="hud">
+  <div class="row"><span>GRAINS</span><b id="statGrains">0</b></div>
+  <div class="row"><span>IMPACTS</span><b id="statImpacts">0</b></div>
+  <div class="row"><span>WAVE</span><b id="statWave">CALM</b></div>
+</div>
+<div class="prompt">COMET LAUNCHER ACTIVE<br><span class="flash">drag to aim — release to fire</span></div>
+<div id="help">click<span class="hot">+</span>drag = aim &amp; launch comet · shocks ripple the rings · <kbd>R</kbd> reset rings</div>
+<button id="reset" type="button">RESET RINGS</button>
+<div id="alert"></div>
+
+<script>
+(function(){
+  "use strict";
+  const cv=document.getElementById('scene');
+  const cx=cv.getContext('2d');
+  let W=0,H=0,DPR=1;
+  let PX=0,PY=0,PLANET_R=0,RIN=0,ROUT=0;
+  const MAXG=4200;
+
+  let NN=0;
+  const RP=new Float32Array(MAXG);
+  const RA=new Float32Array(MAXG);
+  const AB=new Float32Array(MAXG);
+  const ABSPD=new Float32Array(64);
+  let waves=[];
+  const moons=[];
+
+  function rand(a,b){return a+Math.random()*(b-a)}
+  function bandSpeed(r){
+    const rm=(RIN+ROUT)/2;
+    return 0.6*Math.pow(rm/r,1.5);
+  }
+
+  function buildRings(){
+    let idx=0;
+    for(let i=0;i<MAXG;i++){
+      const r0=RIN+Math.random()*(ROUT-RIN);
+      const phi0=Math.random()*Math.PI*2;
+      const dRad=0.5+0.5*Math.sin((r0-RIN)/(ROUT-RIN)*Math.PI*7)+0.35*Math.random();
+      const dAng=1+0.8*Math.sin(phi0*3+Math.cos(phi0)*2)+0.5*Math.random();
+      if(Math.random()*3.6<dRad*dAng)continue;
+      RP[idx]=r0;RA[idx]=phi0;
+      const b=Math.floor((r0-RIN)/(ROUT-RIN)*64);
+      if(b>63)b=63;
+      AB[idx]=b;
+      idx++;if(idx>=MAXG)break;
+    }
+    NN=idx;
+    for(let b=0;b<64;b++){
+      const r=RIN+(ROUT-RIN)*(b+0.5)/64;
+      ABSPD[b]=bandSpeed(r);
+    }
+  }
+  function seedMoons(){
+    moons.length=0;
+    moons.push({rr:1.9,speed:0.35,phase:1.0,size:2.2,color:'#e8c39e'});
+    moons.push({rr:2.5,speed:0.22,phase:2.1,size:1.6,color:'#7de2ff'});
+    moons.push({rr:3.1,speed:0.15,phase:4.3,size:1.2,color:'#9aa7bd'});
+  }
+
+  function fit(){
+    W=cv.clientWidth;H=cv.clientHeight;
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    cv.width=W*DPR;cv.height=H*DPR;
+    cx.setTransform(DPR,0,0,DPR,0,0);
+    PX=W/2;PY=H/2;
+    PLANET_R=Math.max(46,Math.min(W,H)*0.17);
+    RIN=PLANET_R*1.55;
+    ROUT=PLANET_R*3.2;
+    buildRings();
+    seedMoons();
+    waves=[];
+  }
+  addEventListener('resize',fit);
+
+  let t=0,last=performance.now(),impacts=0;
+  let comet=null,aiming=false,aimX=0,aimY=0,dragX=0,dragY=0;
+
+  cv.addEventListener('pointerdown',e=>{aiming=true;aimX=e.clientX;aimY=e.clientY;dragX=aimX;dragY=aimY;});
+  cv.addEventListener('pointermove',e=>{if(aiming){dragX=e.clientX;dragY=e.clientY;}});
+  window.addEventListener('pointerup',()=>{
+    if(!aiming)return;aiming=false;
+    const dx=dragX-aimX,dy=dragY-aimY,d=Math.hypot(dx,dy);
+    if(d<12)return;
+    const v0=Math.min(460,d*0.035);
+    const ix=dx/d,iy=dy/d;
+    comet={px:aimX,py:aimY,vx:ix*v0,vy:iy*v0,head:[]};
+  });
+  window.addEventListener('keydown',e=>{
+    if(e.code==='Space'||e.code==='KeyR'){e.preventDefault();buildRings();waves=[];impacts=0;comet=null;}
+  });
+
+  function drawPlanet(){
+    const g=cx.createRadialGradient(PX-PLANET_R*.34,PY-PLANET_R*.4,PLANET_R*.1,PX,PY,PLANET_R*1.06);
+    g.addColorStop(0,'#f3e0c6');
+    g.addColorStop(.38,'#e8c39e');
+    g.addColorStop(.62,'#c99b70');
+    g.addColorStop(.86,'#8f6a45');
+    g.addColorStop(1,'#5b4227');
+    cx.beginPath();cx.arc(PX,PY,PLANET_R,0,Math.PI*2);cx.fillStyle=g;cx.fill();
+    cx.save();
+    cx.beginPath();cx.arc(PX,PY,PLANET_R,0,Math.PI*2);cx.clip();
+    const nB=26;
+    for(let i=0;i<nB;i++){
+      const y0=PY-PLANET_R+i*(2*PLANET_R/nB);
+      const y1=y0+PLANET_R/nB;
+      const ph=t*0.8+i*0.13;
+      const al=0.16+0.12*Math.sin(ph*2+Math.cos(ph)*1.5);
+      cx.fillStyle='rgba(255,240,210,'+al.toFixed(3)+')';
+      cx.fillRect(PX-PLANET_R,y0,PLANET_R*2,Math.max(1,y1-y0));
+    }
+    const sg=cx.createLinearGradient(PX-PLANET_R,PY-PLANET_R,PX+PLANET_R,PY+PLANET_R);
+    sg.addColorStop(0,'rgba(3,4,8,0)');
+    sg.addColorStop(.55,'rgba(3,4,8,0)');
+    sg.addColorStop(1,'rgba(3,4,8,.85)');
+    cx.fillStyle=sg;cx.beginPath();cx.arc(PX,PY,PLANET_R,0,Math.PI*2);cx.fill();
+    cx.restore();
+    const arm=cx.createRadialGradient(PX,PY,PLANET_R*.92,PX,PY,PLANET_R*1.18);
+    arm.addColorStop(0,'rgba(232,195,158,0)');
+    arm.addColorStop(.7,'rgba(232,195,158,.3)');
+    arm.addColorStop(1,'rgba(232,195,158,0)');
+    cx.beginPath();cx.arc(PX,PY,PLANET_R,0,Math.PI*2);cx.fillStyle=arm;cx.fill();
+  }
+
+  // precomputed star grid for the faint sky
+  function drawStars(){
+    for(let i=0;i<200;i++){
+      const sx=(i*7919)%W,sy=(i*104729)%H;
+      cx.fillStyle=(i%5===0)?'rgba(246,244,255,.9)':'rgba(190,205,225,.4)';
+      cx.fillRect(sx,sy,(i%3)+1,(i%6===0?2:1));
+    }
+  }
+
+  function drawRings(){
+    // faux depth: grains nearer to observer (larger phi offset on y) slightly bigger
+    for(let i=0;i<NN;i++){
+      const r0=RP[i];
+      const sp=ABSPD[AB[i]];
+      const phi=RA[i]+t*sp*Math.PI;
+      const bx=PX+Math.cos(phi)*r0;
+      const by=PY+Math.sin(phi)*r0*0.42;
+      let px=bx,py=by;
+      // shock displacement field
+      for(let w=0;w<waves.length;w++){
+        const wv=waves[w];
+        const dx=px-wv.x,dy=(py-wv.y)*0.9; // flatten vertical
+        const d2=dx*dx+dy*dy;
+        const rad2=wv.rad*wv.rad;
+        if(d2>rad2*4)continue;
+        const fall=Math.exp(-d2/(rad2*0.5));
+        const amp=wv.amp*Math.max(0,1-wv.age/wv.dur);
+        const L=Math.sqrt(d2)+0.001;
+        px+=dx/L*fall*amp*10;
+        py+=dy/L*fall*amp*10;
+      }
+      // size by band depth
+      const s=Math.max(1,Math.min(1.9,(ROUT-r0)*0.016));
+      cx.fillStyle=(i%97===0)?'rgba(255,255,255,1)':'rgba(242,237,228,.82)';
+      cx.fillRect(px-s*.5,py-s, s, s*2);
+    }
+  }
+
+  function updateCometTail(dt,now){
+    if(!comet)return;
+    comet.px+=comet.vx*dt;comet.py+=comet.vy*dt;
+    comet.head.unshift({x:comet.px,y:comet.py});
+    if(comet.head.length>70)comet.head.pop();
+    const dc=Math.hypot(comet.px-PX,comet.py-PY);
+    if(dc>=RIN-4&&dc<=ROUT+4){
+      // impact — create shockwave
+      waves.push({x:comet.px,y:comet.py,rad:PLANET_R*1.5,amp:1,t0:now,dur:6});
+      if(waves.length>7)waves.shift();
+      impacts++;comet=null;
+    }else if(comet.px<-120||comet.px>W+120||comet.py<-120||comet.py>H+120){
+      comet=null;
+    }
+  }
+
+  function drawComet(){
+    if(!comet)return;
+    const g=cx.createRadialGradient(comet.px,comet.py,0,comet.px,comet.py,16);
+    g.addColorStop(0,'rgba(255,252,240,1)');
+    g.addColorStop(.4,'rgba(165,243,252,.9)');
+    g.addColorStop(1,'rgba(125,226,255,0)');
+    cx.fillStyle=g;cx.beginPath();cx.arc(comet.px,comet.py,16,0,Math.PI*2);cx.fill();
+    const h=comet.head;
+    for(let i=2;i<h.length;i++){
+      const a=1-i/h.length;
+      cx.strokeStyle='rgba(125,226,255,'+(a*0.7).toFixed(3)+')';
+      cx.lineWidth=(h.length-i)*0.35+0.5;
+      cx.beginPath();cx.moveTo(h[i-1].x,h[i-1].y);
+      if(h[i]){cx.lineTo(h[i].x,h[i].y);}
+      cx.stroke();
+    }
+    // aim reticle
+    if(aiming){
+      cx.strokeStyle='rgba(125,226,255,.5)';cx.lineWidth=1;
+      cx.setLineDash([4,6]);
+      cx.beginPath();cx.arc(aimX,aimY,9,0,Math.PI*2);cx.stroke();
+      cx.beginPath();cx.moveTo(aimX,aimY);cx.lineTo(dragX,dragY);cx.stroke();
+      cx.setLineDash([]);
+    }
+  }
+
+  function drawMoons(){
+    for(const m of moons){
+      const a=m.phase;
+      const x=PX+Math.cos(a)*m.rr*PLANET_R;
+      const y=PY+Math.sin(a)*m.rr*PLANET_R*0.5;
+      cx.fillStyle=m.color;
+      cx.fillRect(x-m.size*.5,y-m.size*.5,m.size,m.size);
+    }
+  }
+  function update(dt,now){
+    updateCometTail(dt,now);
+    for(let i=waves.length-1;i>=0;i--){
+      const wv=waves[i];wv.age=(now-wv.t0)/1000;
+      if(wv.age>wv.dur)waves.splice(i,1);
+    }
+    for(const m of moons)m.phase+=m.speed*dt;
+  }
+
+  function frame(){
+    const now=performance.now();
+    let dt=(now-last)/1000;last=now;
+    if(dt>0.05)dt=0.05;
+    t+=dt;
+    cx.globalCompositeOperation='source-over';
+    cx.fillStyle='rgba(3,4,8,0.5)';
+    cx.fillRect(0,0,W,H);
+    drawStars();
+    drawPlanet();
+    drawRings();
+    drawComet();
+    drawMoons();
+    update(dt,now);
+    requestAnimationFrame(frame);
+  }
+
+  const elG=document.getElementById('statGrains');
+  const elI=document.getElementById('statImpacts');
+  const elW=document.getElementById('statWave');
+  setInterval(()=>{
+    elG.textContent=NN.toLocaleString();
+    elI.textContent=impacts;
+    elW.textContent=waves.length?('ACTIVE ×'+waves.length):'CALM';
+  },250);
+
+  const alertEl=document.getElementById('alert');
+  let alertTimer=null;
+  function flashAlert(msg){
+    alertEl.textContent=msg;alertEl.classList.add('show');
+    clearTimeout(alertTimer);
+    alertTimer=setTimeout(()=>alertEl.classList.remove('show'),1100);
+  }
+  document.getElementById('reset').addEventListener('click',()=>{
+    buildRings();waves=[];impacts=0;comet=null;seedMoons();flashAlert('RINGS RESTORED');
+  });
+
+  fit();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

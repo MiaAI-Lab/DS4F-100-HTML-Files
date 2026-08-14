@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comet Catch · 072</title>
+<style>
+  :root{
+    --night:#0a0e1d;
+    --cyan:#a5f3fc;
+    --amber:#fbbf24;
+    --amber-dim:#8a6d2a;
+    --slate:#93b4c4;
+    --text:#e6e9f0;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:radial-gradient(120% 100% at 50% 0%,#0f162e 0%,#0a0e1d 62%,#060811 100%);
+    overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  canvas#sky{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;
+    padding:16px 20px;z-index:5;pointer-events:none}
+  .g{gap:1.6em}
+  .g div{display:flex;align-items:baseline;gap:6px}
+  .glabel{font-size:9px;letter-spacing:.3em;color:var(--amber-dim)}
+  .g B{font-weight:400;font-size:12px;letter-spacing:.08em;color:var(--amber)}
+  #lvl{color:var(--cyan)}
+  #best{color:var(--slate)}
+  #hud .right{text-align:right}
+  #title{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:4;
+    font-size:10px;letter-spacing:.55em;color:var(--amber-dim);text-transform:uppercase}
+  #hint{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);
+    font-size:11px;letter-spacing:.12em;color:var(--amber-dim);text-align:center;white-space:nowrap}
+  #hint kbd{background:#10182e;border:1px solid #23314d;border-radius:4px;padding:2px 8px;
+    color:var(--amber);font-family:inherit}
+  #fl{position:fixed;top:8px;right:10px;z-index:5;font-size:9px;letter-spacing:.25em}
+  #fl a{color:var(--slate);text-decoration:none}
+  #toast{position:fixed;top:32%;left:50%;transform:translate(-50%,-10px);opacity:0;
+    font-size:26px;letter-spacing:.2em;color:var(--cyan);text-shadow:0 0 24px rgba(165,243,252,.8);
+    transition:opacity .15s,transform .15s;z-index:6;pointer-events:none}
+  #toast.show{opacity:1;transform:translate(-50%,-10px) scale(1)}
+  @media(max-width:520px){#title{display:none}#hint{letter-spacing:.05em}}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div id="title">Comet Catch</div>
+<div id="hud">
+  <div class="g"><div><span class="glabel">SCORE</span><b id="score">0000</b></div>
+    <div><span class="glabel">LEVEL</span><b id="lvl">1</b></div>
+    <div><span class="glabel">BEST</span><b id="best">0000</b></div></div>
+  <div class="g right"><div><span class="glabel">CATCH</span><b id="catch">0/5</b></div></div>
+</div>
+<div id="hint">click near the <span style="color:var(--cyan)">comet head</span> to catch it — every 5 catches levels up … <kbd>R</kbd> restart</div>
+<div id="fl"><a href="#">FLYING-SOUL RECORDS 072</a></div>
+<div id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+  const cv=document.getElementById('sky');
+  const cx=cv.getContext('2d');
+  let W=0,H=0,DPR=1;
+  let score=0,best=0,catchCount=0,level=1,comet=null;
+  const stars=[];
+  const meteors=[];
+  let t=0,last=performance.now();
+
+  const audio={ctx:null};
+  function beep(freq,dur,type,vol){
+    try{
+      audio.ctx=audio.ctx||new (window.AudioContext||window.webkitAudioContext)();
+      const c=audio.ctx; if(c.state==='suspended')c.resume();
+      const o=c.createOscillator(),g=c.createGain();
+      o.type=type||'sine';o.frequency.value=freq;
+      g.gain.setValueAtTime(vol||0.12,c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001,c.currentTime+dur);
+      o.connect(g);g.connect(c.destination);o.start();
+      o.stop(c.currentTime+dur+0.02);
+    }catch(e){}
+  }
+
+  const bz=[]; // bezier control points for comet.sof
+  function newComet(){
+    const x0=0.15*W+Math.random()*0.7*W;
+    const y0=0.20*H+Math.random()*0.15*H;      // start high-ish
+    const x2=0.15*W+Math.random()*0.7*W;
+    const y2=0.20*H+Math.random()*0.55*H;      // end: sweep down
+    // control heights vary
+    const mx=(x0+x2)/2+ (Math.random()-0.5)*W*0.35;
+    const my=Math.min(y0,y2)-H*0.1-Math.random()*H*0.25;
+    bz.length=0;bz.push({x:x0,y:y0},{x:mx,y:my},{x:x2,y:y2});
+    const T=8-Math.log(1+level)/1.5; // seconds to traverse
+    comet={T:T,prog:0,spd: 0.05+0.006*level,head:[],by:0};
+  }
+  function bez(t){
+    const p0=bz[0],p1=bz[1],p2=bz[2];
+    const it=1-t;
+    return {x:it*it*p0.x+2*it*t*p1.x+t*t*p2.x,
+            y:it*it*p0.y+2*it*t*p1.y+t*t*p2.y};
+  }
+  // reticle
+  let mx=W/2,my=H/2;
+  cv.addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY;});
+  cv.addEventListener('pointerdown',catchClick);
+  window.addEventListener('keydown',e=>{if(e.code==='KeyR'){restart();}});
+  function restart(){score=0;catchCount=0;level=1;best=best;newComet();refreshHud();}
+
+  function catchClick(e){
+    if(!comet){return;}
+    const p=bezPos();
+    const d=Math.hypot(e.clientX-p.x,e.clientY-p.y);
+    const R=Math.max(38,42-Math.min(18,level*2));
+    if(d<R){
+      score+=10*level;catchCount++;
+      if(catchCount>=5){level++;catchCount=0;flash('LEVEL '+level);newComet();}
+      else{
+        // respawn comet elsewhere
+        newComet();
+      }
+      beep(920+level*60,0.16,'square',0.16);
+      spark(p);
+    }else{
+      beep(220,0.18,'sawtooth',0.07);
+      flash('miss');
+    }
+    refreshHud();
+  }
+  let flashTimer=null;
+  function flash(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(flashTimer);flashTimer=setTimeout(()=>el.classList.remove('show'),600);}
+
+  function refreshHud(){
+    document.getElementById('score').textContent=String(score).padStart(4,'0');
+    document.getElementById('lvl').textContent=level;
+    document.getElementById('best').textContent=String(best).padStart(4,'0');
+    document.getElementById('catch').textContent=catchCount+'/5';
+  }
+  let surface=performance.now()/1000;
+  function frame(){
+    const now=performance.now();
+    let dt=(now-last)/1000;last=now;
+    if(dt>0.05)dt=0.05;
+    t+=dt; surface+=dt;
+    // fade
+    cx.globalCompositeOperation='source-over';
+    cx.fillStyle='rgba(10,14,29,0.4)';
+    cx.fillRect(0,0,W,H);
+    // re-draw stars (static)
+    cx.fillStyle='rgba(210,225,245,.9)';
+    for(let i=0;i<stars.length;i++){const s=stars[i];cx.fillRect(s.x,s.y,s.sz,s.sz);}
+    // meteors
+    // parallax
+    updateMeteors(dt);
+    updateComet(dt);
+    drawMeteors();
+    drawReticle();
+    drawCometTail();
+    requestAnimationFrame(frame);
+  }
+
+  function updateMeteors(dt){
+    // background
+    if(Math.random()<0.006&&meteors.length<3){
+      meteors.push({x:Math.random()*W,y:0,vx:-80-Math.random()*60,vy:90+Math.random()*70,life:1});
+    }
+    for(const m of meteors){m.x+=m.vx*dt;m.y+=m.vy*dt;m.life-=dt*1.3;if(m.life<=0)m.dead=true;}
+    for(let i=meteors.length-1;i>=0;i--)if(meteors[i].dead)meteors.splice(i,1);
+  }
+  function drawMeteors(){
+    for(const m of meteors){
+      cx.strokeStyle='rgba(200,225,255,'+(m.life*0.6).toFixed(3)+')';
+      cx.lineWidth=1;
+      cx.beginPath();cx.moveTo(m.x,m.y);cx.lineTo(m.x-m.vx*0.12,m.y-m.vy*0.12);cx.stroke();
+    }
+  }
+
+  // comet on piecewise bezier – progress advances with speed that ramps per level
+  let cometProg=0,trail=[];
+  function updateComet(dt){
+    if(!comet)return;
+    comet.prog+=comet.spd*dt*(0.7+0.3*Math.sin(t*3));
+    if(comet.prog>=1){comet=null;flash('gone');refreshHud();return;}
+    comet.path=comet.prog;
+    const p=bez(comet.prog);
+    // head bob
+    const bx=p.x+Math.sin(t*9)*3,by=p.y+Math.cos(t*8)*2;
+    comet.head=bx;comet.by=by;
+    trail.unshift({x:bx,y:by});
+    if(trail.length>60)trail.pop();
+  }
+  function bezPos(){return {x:comet?comet.head:0,y:comet?comet.by:0};}
+
+  function drawReticle(){
+    cx.strokeStyle='rgba(251,191,36,.7)';cx.lineWidth=1;
+    cx.beginPath();cx.arc(mx,my,12,0,Math.PI*2);cx.stroke();
+    cx.beginPath();
+    cx.moveTo(mx-18,my);cx.lineTo(mx-6,my);
+    cx.moveTo(mx+6,my);cx.lineTo(mx+18,my);
+    cx.moveTo(mx,my-18);cx.lineTo(mx,my-6);
+    cx.moveTo(mx,my+6);cx.lineTo(mx,my+18);
+    cx.stroke();
+  }
+
+  function drawCometTail(){
+    if(!comet)return;
+    const bx=comet.head,by=comet.by;
+    const g=cx.createRadialGradient(bx,by,2,bx,by,20);
+    g.addColorStop(0,'rgba(255,252,245,1)');
+    g.addColorStop(.25,'rgba(165,243,252,.95)');
+    g.addColorStop(1,'rgba(165,243,252,0)');
+    cx.fillStyle=g;cx.beginPath();cx.arc(bx,by,20,0,Math.PI*2);cx.fill();
+    // tail segments
+    for(let i=3;i<trail.length;i++){
+      const a=1-i/trail.length;
+      const p0=trail[i-1],p1=trail[i];
+      cx.strokeStyle='rgba(140,230,255,'+(a*0.55).toFixed(3)+')';
+      cx.lineWidth=(trail.length-i)*0.3+0.4;
+      cx.beginPath();cx.moveTo(p0.x,p0.y);cx.lineTo(p1.x,p1.y);cx.stroke();
+    }
+  }
+
+  function spark(p){
+    for(let i=0;i<24;i++){
+      const an=Math.random()*Math.PI*2,spd=40+Math.random()*120;
+      // just visual — store in meteors odd? no, draw once loop below
+      cx.strokeStyle='rgba(165,243,252,'+(0.3+Math.random()*0.5).toFixed(3)+')';
+      cx.lineWidth=1;
+      cx.beginPath();cx.moveTo(p.x,p.y);cx.lineTo(p.x+Math.cos(an)*spd*0.04,p.y+Math.sin(an)*spd*0.04);cx.stroke();
+    }
+  }
+
+  // star bootstrap
+  function fit(){
+    W=cv.clientWidth;H=cv.clientHeight;
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    cv.width=W*DPR;cv.height=H*DPR;
+    cx.setTransform(DPR,0,0,DPR,0,0);
+    stars.length=0;
+    for(let i=0;i<180;i++){
+      stars.push({x:Math.random()*W,y:Math.random()*H*0.85,sz:Math.random()*1.6+0.6,ph:Math.random()*6.28});
+    }
+  }
+  addEventListener('resize',fit);
+  fit();
+  newComet();
+  refreshHud();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

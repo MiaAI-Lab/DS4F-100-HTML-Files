@@ -1,0 +1,25 @@
+TITLE: Comet Catch
+PROMPT: A one-button arcade catcher set in a deep-blue night sky full of faint
+stars: a comet sweeps across the screen along randomized cubic bezier arcs, its
+head white-hot cyan, its dust tail layered and fading. Build a minimal HUD with
+score, level and best (session), a crosshair reticle that follows the cursor,
+and bright retro-amber arcade lettering. Night #0a0e1d, comet cyan #a5f3fc, UI
+amber #fbbf24. Click near the head to catch (+10, sparkle, level up) or miss
+(whoosh). Difficulty climbs every five catches.
+DESCRIPTION: An arcade-composition hybrid that reads as fine art: a cubic
+bezier comet, traced in layered cyan tail segments, roams a subtle parallax
+star sky while occasional meteors streak behind it — and it waits for a single
+click. Catch it, near the head works, and the screen rewards you with gold
+counters; miss and only a muted whoosh acknowledges. Designed for quick,
+warm sessions: one level of mastery every five catches, speeds ramping to a
+frantic tireless hunt, all within a still, luxurious midnight HUD. For those
+who want a game quiet enough to run while studying, yet sharp enough to keep
+the eyes hungry.
+TECHNIQUES: bezier path parametrization for comet, tail particle trail + radial
+gradient head glow, proximity catch scoring, level ramp (speed+shrink window),
+WebAudio dings wrapped in try/catch, star parallax + meteor streaks, HUD
+reticle drawing on canvas.
+INTERACTION: move to aim with the on-canvas reticle; click to attempt a catch —
+distance near the head = catch (sparkle, sound, points scale with level), too
+far = whoosh; every 5 catches levels up; R restarts the session; audio is
+activated by the first click (browser autoplay policy).

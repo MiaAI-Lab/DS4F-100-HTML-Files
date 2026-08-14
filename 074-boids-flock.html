@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boids Flock · 074</title>
+<style>
+  :root{
+    --dusk:#231a33;
+    --valley:#2e2b3f;
+    --ember:#ff7849;
+    --pale:#ffc9a8;
+    --hawk:#0d0a12;
+    --text:#c9c2d6;
+    --dim:#6e6586;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:var(--dusk);overflow:hidden;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text)}
+  canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hud{position:fixed;top:18px;right:20px;text-align:right;font-size:10px;
+    letter-spacing:.18em;line-height:2.1;color:var(--dim);pointer-events:none;z-index:5}
+  #hud b{color:var(--ember);font-weight:400}
+  #hud b.hawk{color:var(--hawk);text-shadow:0 0 6px rgba(255,120,73,.3)}
+  #title{position:fixed;top:16px;left:22px;font-size:10px;letter-spacing:.5em;
+    color:var(--dim);z-index:5;pointer-events:none}
+  #title em{color:var(--ember);font-style:normal}
+  #cap{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);
+    font-size:10px;letter-spacing:.3em;color:var(--dim);white-space:nowrap;z-index:5}
+  #cap .hot{color:var(--ember)}
+  #panel{position:fixed;left:50%;bottom:56px;transform:translateX(-50%);z-index:6;
+    display:none;gap:22px;background:rgba(23,18,38,.92);border:1px solid #3a3050;
+    border-radius:14px;padding:14px 20px;box-shadow:0 14px 40px rgba(0,0,0,.55)}
+  #panel.show{display:flex;animation:up .3s ease}
+  @keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+  .grp{display:flex;flex-direction:column;gap:5px;min-width:104px}
+  .gl{font-size:8px;letter-spacing:.25em;color:#6e6586}
+  .gr{border:0;width:100%}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:3px;
+    background:#352b4e;border-radius:2px;outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+    width:13px;height:13px;border-radius:50%;background:var(--ember);cursor:pointer;
+    border:2px solid #231a33;box-shadow:0 0 8px rgba(255,120,73,.55)}
+  input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;
+    background:var(--ember);border:none;cursor:pointer}
+  input[type=range]::-moz-range-track{height:3px;background:#352b4e;border-radius:2px}
+  .btns{display:flex;gap:8px;align-items:flex-end}
+  .btn{font-family:inherit;font-size:9px;letter-spacing:.12em;background:#2a2140;
+    color:var(--text);border:1px solid #3a3050;border-radius:7px;padding:8px 12px;
+    cursor:pointer;transition:all .2s}
+  .btn:hover{border-color:var(--ember);color:var(--ember)}
+  .btn.on{background:var(--ember);color:#1a1026;border-color:var(--ember)}
+  .btn:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+  #gear{position:fixed;top:16px;right:16px;background:none;border:0;color:var(--dim);
+    font-size:14px;cursor:pointer;z-index:7;padding:6px}
+  #gear:hover{color:var(--ember)}
+  @media(max-width:560px){#title{display:none}#cap{display:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title">M<span>URMURATION</span> — flock</div>
+<div id="hud">
+  <div>BIRDS <b id="cnt">0</b></div>
+  <div>WIND <b id="wind">0.0</b></div>
+  <div>HAWK <b id="hawkstate" class="hawk">ASLEEP</b></div>
+</div>
+<div id="cap">click = <span class="hot">release the hawk</span> · it dives to your cursor and the flock splits apart</div>
+<button id="gear" type="button">⚙</button>
+<div id="panel">
+  <div class="grp"><span class="gl">COHESION</span><input id="wCo" type="range" min="0" max="200" value="100"></div>
+  <div class="grp"><span class="gl">ALIGNMENT</span><input id="wAl" type="range" min="0" max="200" value="100"></div>
+  <div class="grp"><span class="gl">SEPARATION</span><input id="wSe" type="range" min="0" max="200" value="150"></div>
+  <div class="grp"><span class="gl">WIND</span><input id="wWi" type="range" min="-120" max="120" value="0"></div>
+  <div class="btns"><button id="regen" class="btn" type="button">REGEN</button></div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const cv=document.getElementById('c');
+  const cx=cv.getContext('2d');
+  let W=0,H=0,DPR=1;
+  const N=900;
+  const pos=new Float32Array(N*2);
+  const vel=new Float32Array(N*2);
+  const acc=new Float32Array(N*2);
+  const hue=new Float32Array(N);
+  let hawk=null; // {x,y,tx,ty,state}
+  const R=30;           // neighborhood radius
+  const cellSize=R;
+  const bins=new Map();
+  const order=new Uint16Array(N);
+  let t=0,last=performance.now();
+
+  const coCtrl=document.getElementById('wCo');
+  const alCtrl=document.getElementById('wAl');
+  const seCtrl=document.getElementById('wSe');
+  const wiCtrl=document.getElementById('wWi');
+  const cntEl=document.getElementById('cnt');
+  const windEl=document.getElementById('wind');
+  const hawkEl=document.getElementById('hawkstate');
+  const panelEl=document.getElementById('panel');
+  const gearBtn=document.getElementById('gear');
+
+  function w(k){return parseFloat(k.value)/100}
+  function init(){
+    for(let i=0;i<N;i++){
+      pos[i*2]=Math.random()*W;
+      pos[i*2+1]=H*0.1+Math.random()*H*0.7;
+      vel[i*2]=(Math.random()-0.5)*80;
+      vel[i*2+1]=(Math.random()-0.5)*80;
+      hue[i]=0;
+    }
+  }
+
+  function buildBins(){
+    bins.clear();
+    const cw=Math.ceil(W/cellSize),ch=Math.ceil(H/cellSize);
+    for(let i=0;i<N;i++){
+      const gx=Math.floor(pos[i*2]/cellSize),gy=Math.floor(pos[i*2+1]/cellSize);
+      // torus index
+      const kx=((gx%cw)+cw)%cw,ky=((gy%ch)+ch)%ch;
+      const key=kx+','+ky;
+      let arr=bins.get(key);
+      if(!arr){arr=[];bins.set(key,arr);}
+      arr.push(i);
+    }
+  }
+
+  function compute(){
+    // zero acc
+    acc.fill(0);
+    const co=w(coCtrl),al=w(alCtrl),se=w(seCtrl),wd=w(wiCtrl);
+    const cw=Math.ceil(W/cellSize),ch=Math.ceil(H/cellSize);
+    for(let i=0;i<N;i++){
+      let cxCnt=0,sumX=0,sumY=0,avgVX=0,avgVY=0;
+      const gx=Math.floor(pos[i*2]/cellSize),gy=Math.floor(pos[i*2+1]/cellSize);
+      for(let ox=-1;ox<=1;ox++){
+        for(let oy=-1;oy<=1;oy++){
+          const kx=((gx+ox)%cw+cw)%cw,ky=((gy+oy)%ch+ch)%ch;
+          const arr=bins.get(kx+','+ky);
+          if(!arr)continue;
+          for(let j=0;j<arr.length;j++){
+            const k=arr[j];
+            if(k===i)continue;
+            let dx=pos[k*2]-pos[i*2],dy=pos[k*2+1]-pos[i*2+1];
+            // unwrap torus distance
+            if(dx>W/2)dx-=W;else if(dx<-W/2)dx+=W;
+            if(dy>H/2)dy-=H;else if(dy<-H/2)dy+=H;
+            const d=Math.sqrt(dx*dx+dy*dy);
+            if(d>R)continue;
+            sumX+=dx;sumY+=dy;
+            avgVX+=vel[k*2];avgVY+=vel[k*2+1];
+            cxCnt++;
+            if(d<0.001)continue;
+            if(d<14){ // separation
+              acc[i*2]-=dx*(se*(14-d)/14);
+              acc[i*2+1]-=dy*(se*(14-d)/14);
+            }
+          }
+        }
+      }
+      // cohesion & alignment rules
+      const cx2 = cxCnt? (sumX/cxCnt) : 0, cy2 = cxCnt? (sumY/cxCnt) : 0;
+      acc[i*2]+=cx2*co;
+      acc[i*2+1]+=cy2*co;
+      if(cxCnt){
+        const avx=avgVX/cxCnt,avy=avgVY/cxCnt;
+        acc[i*2]+=(avx-vel[i*2])*al;
+        acc[i*2+1]+=(avy-vel[i*2+1])*al;
+      }
+      acc[i*2]+=wd*90;acc[i*2+1]+=wd*30;   // global wind drift
+      // hawk repulsion — ordered panic
+      if(hawk){
+        let dx=pos[i*2]-hawk.x,dy=pos[i*2+1]-hawk.y;
+        if(dx>W/2)dx-=W;else if(dx<-W/2)dx+=W;
+        if(dy>H/2)dy-=H;else if(dy<-H/2)dy+=H;
+        const d=Math.sqrt(dx*dx+dy*dy);
+        if(d<150){
+          const f=(150-d)/150;
+          acc[i*2]+=dx/d*f*260;
+          acc[i*2+1]+=dy/d*f*260;
+        }
+      }
+    }
+  }
+
+  function step(dt){
+    for(let i=0;i<N;i++){
+      vel[i*2]+=acc[i*2]*dt;
+      vel[i*2+1]+=acc[i*2+1]*dt;
+      // clamp speed
+      const sp=Math.sqrt(vel[i*2]*vel[i*2]+vel[i*2+1]*vel[i*2+1]);
+      if(sp>170){vel[i*2]*=170/sp;vel[i*2+1]*=170/sp;}
+      else if(sp<40&&sp>0){vel[i*2]*=40/sp;vel[i*2+1]*=40/sp;}
+      pos[i*2]+=vel[i*2]*dt;
+      pos[i*2+1]+=vel[i*2+1]*dt;
+      // torus wrap
+      if(pos[i*2]<0)pos[i*2]+=W;else if(pos[i*2]>W)pos[i*2]-=W;
+      if(pos[i*2+1]<0)pos[i*2+1]+=H;else if(pos[i*2+1]>H)pos[i*2+1]-=H;
+      // speed → ember tinting
+      const v=Math.sqrt(vel[i*2]*vel[i*2]+vel[i*2+1]*vel[i*2+1]);
+      hue[i]=v; // store score for render
+    }
+    // hawk
+    if(hawk){
+      const dx=hawk.tx-hawk.x,dy=hawk.ty-hawk.y,d=Math.sqrt(dx*dx+dy*dy);
+      if(d>40){hawk.x+=dx*1.4*dt*30;hawk.y+=dy*1.4*dt*30;
+        // panic of birds near hawk — implemented as extra repulsion force in compute
+      }else{
+        // reached target — return hawk to "asleep"
+        hawk=null;hawkEl.textContent='ASLEEP';
+      }
+    }else{hawkEl.textContent='ASLEEP';}
+  }
+
+  compute();
+
+  function render(){
+    // dusk fade
+    cx.fillStyle='rgba(35,26,51,0.6)';
+    cx.fillRect(0,0,W,H);
+    // stars faint
+    cx.fillStyle='rgba(220,210,255,0.4)';
+    for(let i=0;i<130;i++){
+      const sx=(i*7919)%W, sy=(i*104729)%H*0.7;
+      cx.fillRect(sx,sy,(i%3)+1,(i%6===0?2:1));
+    }
+    // valley ridge silhouettes
+    drawValley();
+    // hawk
+    if(hawk){
+      const s=Math.sin(t*90);
+      cx.fillStyle='rgba(255,120,73,.16)';
+      cx.beginPath();cx.arc(hawk.x,hawk.y,11+s*3,0,Math.PI*2);cx.fill();
+      cx.save();cx.translate(hawk.x,hawk.y);cx.rotate(0);
+      cx.fillStyle='#0d0a12';cx.beginPath();
+      cx.moveTo(-9,-4);cx.lineTo(9,0);cx.lineTo(-9,4);cx.closePath();cx.fill();
+      cx.restore();
+    }
+    // boids
+    const maxV=170;
+    for(let i=0;i<N;i++){
+      const x=pos[i*2],y=pos[i*2+1];
+      const vx=vel[i*2],vy=vel[i*2+1];
+      const sp=Math.sqrt(vx*vx+vy*vy);
+      const f=sp/maxV; // 0..1
+      const r=2.6+f*1.6;
+      const ang=Math.atan2(vy,vx);
+      // color: ember at speed, pale at rest
+      const col=f>0.45?'hsl('+Math.round(18-f*8)+',100%,'+(55+Math.round(f*8))+'%)':'hsla(30,90%,85%,0.9)';
+      cx.save();
+      cx.translate(x,y);
+      // wing shimmer: tiny per-boid oscillation
+      const ws=0.7+0.5*Math.sin(t*17+i*0.13);
+      cx.rotate(ang);
+      cx.fillStyle=col;
+      cx.globalAlpha=0.92;
+      cx.beginPath();
+      cx.moveTo(r*1.6,0);
+      cx.lineTo(-r*1.1,r*(1.3*ws));
+      cx.lineTo(-r*0.9,-r*(1.3*(2-ws)));
+      cx.closePath();cx.fill();
+      cx.globalAlpha=1;
+      cx.restore();
+    }
+  }
+
+  function drawValley(){
+    // rolling ridge silhouettes bottom half
+    const base=H*0.96;
+    cx.beginPath();cx.moveTo(0,H);
+    const ridgeLayers=[
+      {start:H*0.80,amp:H*0.06,freq:0.004,color:'#2e2b3f'},
+      {start:H*0.88,amp:H*0.07,freq:0.003,color:'#231a33'},
+      {start:H*0.96,amp:H*0.04,freq:0.005,color:'#1a1326'}
+    ];
+    for(const L of ridgeLayers){
+      cx.beginPath();cx.moveTo(0,H);
+      for(let x=0;x<=W;x+=W/40){
+        const y=L.start+Math.sin(x*L.freq+t*0.2)*L.amp;
+        cx.lineTo(x,y);
+      }
+      cx.lineTo(W,H);cx.closePath();
+      cx.fillStyle=L.color;cx.fill();
+    }
+  }
+
+  function fit(){
+    W=cv.clientWidth;H=cv.clientHeight;
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    cv.width=W*DPR;cv.height=H*DPR;
+    cx.setTransform(DPR,0,0,DPR,0,0);
+    // keep boids inside new bounds — reposition if outside
+    for(let i=0;i<N;i++){
+      if(pos[i*2]>W)pos[i*2]=W*Math.random();
+      if(pos[i*2+1]>H)pos[i*2+1]=H*0.9;
+    }
+  }
+  addEventListener('resize',fit);
+
+  cv.addEventListener('pointerdown',e=>{
+    if(e.detail>1)return;
+    hawk={x:e.clientX,y:e.clientY,tx:e.clientX+ (Math.random()-0.5)*80,ty:e.clientY+(Math.random()-0.5)*80};
+    hawkEl.textContent='DIVING';
+  });
+  cv.addEventListener('dblclick',e=>{e.preventDefault();});
+
+  gearBtn.addEventListener('click',()=>panelEl.classList.toggle('show'));
+  document.getElementById('regen').addEventListener('click',()=>{init();});
+  window.addEventListener('keydown',e=>{
+    if(e.code==='KeyP')panelEl.classList.toggle('show');
+  });
+
+  function frame(){
+    const now=performance.now();
+    let dt=(now-last)/1000;last=now;
+    if(dt>0.04)dt=0.04;
+    t+=dt;
+    buildBins();
+    compute();
+    step(dt);
+    render();
+    requestAnimationFrame(frame);
+  }
+  // HUD loop
+  setInterval(()=>{
+    cntEl.textContent=N;
+    windEl.textContent=w(wiCtrl).toFixed(1);
+  },300);
+
+  fit();
+  init();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

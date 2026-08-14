@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>037 · Rose Curves</title>
+<style>
+:root{
+  --paper:#fde7e9; --ink:#d61f4f; --gold:#e0a93a; --sage:#7fb069;
+  --inkline:rgba(120,40,60,.16);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --serif:Georgia,"Times New Roman",serif;
+  --pen:#d61f4f; --fill:rgba(214,31,79,.10);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{
+  background:
+    radial-gradient(1200px 700px at 15% -10%, rgba(224,169,58,.10), transparent 60%),
+    radial-gradient(1000px 800px at 110% 120%, rgba(127,176,105,.12), transparent 55%),
+    var(--paper);
+  color:#5c2233; font-family:var(--mono); overflow:hidden;
+}
+#wrap{display:flex;height:100dvh;width:100vw}
+#view{flex:1;position:relative;min-width:0}
+#stage{position:absolute;inset:0;margin:auto;display:block;cursor:pointer}
+.title{position:absolute;top:24px;left:32px;pointer-events:none;z-index:2}
+.title h1{font-family:var(--serif);font-weight:normal;font-size:clamp(15px,2vw,23px);letter-spacing:.04em;color:#5c2233}
+.title h1 em{font-style:italic;color:var(--ink)}
+.title p{font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:rgba(92,34,51,.55);margin-top:4px}
+.formula{position:absolute;top:26px;right:30px;font-family:var(--serif);font-style:italic;font-size:clamp(13px,1.6vw,17px);color:rgba(92,34,51,.7);z-index:2;text-align:right}
+.formula b{color:var(--ink)}
+.readout{position:absolute;left:32px;bottom:24px;font-size:11px;line-height:1.7;color:rgba(92,34,51,.7);z-index:2;pointer-events:none}
+.readout b{color:var(--ink);font-weight:600}
+.readout .g{color:var(--gold)}
+.status{position:absolute;right:30px;bottom:24px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:rgba(92,34,51,.5);z-index:2;display:flex;align-items:center;gap:8px}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--ink);display:inline-block}
+.status.drawoff i{background:var(--sage)}
+@media(max-width:640px){.formula{top:auto;bottom:14px;left:32px;right:auto;text-align:left}}
+
+#panel{width:300px;flex:none;background:rgba(255,250,244,.72);border-left:1px solid var(--inkline);
+  padding:26px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:18px;z-index:3;
+  backdrop-filter:blur(8px)}
+#panel h2{font-family:var(--serif);font-weight:normal;font-size:20px;color:#5c2233;letter-spacing:.02em}
+#panel h2 em{font-style:italic;color:var(--ink)}
+#panel .sub{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:rgba(92,34,51,.5);margin-top:-12px}
+.ctl{display:flex;flex-direction:column;gap:6px}
+.ctl .row{display:flex;justify-content:space-between;font-size:11px;letter-spacing:.1em;color:rgba(92,34,51,.75)}
+.ctl .row output{font-weight:600;color:var(--ink)}
+.ctl input[type=range]{width:100%;accent-color:var(--ink);cursor:pointer;height:4px}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.presets button{font-family:var(--mono);font-size:11px;letter-spacing:.06em;padding:9px 6px;cursor:pointer;
+  background:rgba(255,255,255,.6);border:1px solid var(--inkline);color:#6b2a3e;border-radius:999px;
+  transition:transform .16s ease, border-color .16s ease, box-shadow .16s ease, background .16s ease}
+.presets button:hover{transform:translateY(-2px);border-color:var(--ink);box-shadow:0 6px 14px rgba(214,31,79,.14)}
+.presets button.on{background:var(--pen);color:#fff;border-color:var(--pen)}
+.leaves{display:flex;gap:7px;padding-top:2px}
+.leaves i{width:9px;height:9px;background:var(--sage);border-radius:50% 50% 50% 0;transform:rotate(-45deg);opacity:.75}
+.leaves.f2 i{background:var(--gold)}
+.panelhelp{font-size:10px;line-height:1.8;color:rgba(92,34,51,.55);border-top:1px dashed var(--inkline);padding-top:12px}
+.panelhelp b{color:var(--ink);font-weight:600}
+@media(max-width:720px){
+  #wrap{flex-direction:column-reverse}
+  #panel{width:100%;height:auto;max-height:44dvh;border-left:0;border-top:1px solid var(--inkline);flex-direction:row;flex-wrap:wrap;gap:12px 18px;padding:14px 18px}
+  #panel h2{width:100%}
+  .presets{grid-template-columns:repeat(5,1fr)}
+  #view{flex:1}
+}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="view">
+    <canvas id="stage"></canvas>
+    <div class="title"><h1><em>Rose</em> Curves</h1><p>Polar Garden · 037</p></div>
+    <div class="formula">r = a · cos(<b id="kF">2</b>·θ)</div>
+    <div class="status" id="status"><i></i><span id="statusTxt">drawing</span></div>
+    <div class="readout" id="readout">k = <b id="kOut">2</b> · petals <b id="pOut">4</b><br>pass <span class="g" id="passOut">1</span> · angle <span class="g" id="angOut">0</span>°</div>
+  </div>
+  <aside id="panel">
+    <h2>Polar <em>Garden</em></h2>
+    <div class="sub">— control the bloom</div>
+    <div class="ctl">
+      <div class="row"><label for="kS">petals k</label><output id="kSV">2</output></div>
+      <input type="range" id="kS" min="0.2" max="12" step="0.1" value="2">
+    </div>
+    <div class="ctl">
+      <div class="row"><label for="aS">size a</label><output id="aSV">1.00</output></div>
+      <input type="range" id="aS" min="0.3" max="1.6" step="0.01" value="1">
+    </div>
+    <div class="ctl">
+      <div class="row"><label for="spS">pen speed</label><output id="spSV">1.0</output></div>
+      <input type="range" id="spS" min="0.2" max="3" step="0.1" value="1">
+    </div>
+    <div class="presets" id="presets">
+      <button data-k="0.5" data-c="#2f9e77" data-f="rgba(47,158,119,0.12)">Crystal</button>
+      <button data-k="2" data-c="#d61f4f" data-f="rgba(214,31,79,0.10)" class="on">Rose</button>
+      <button data-k="3" data-c="#e0a93a" data-f="rgba(224,169,58,0.12)">Clover</button>
+      <button data-k="4" data-c="#c2478f" data-f="rgba(194,71,143,0.10)">Dahlia</button>
+      <button data-k="7" data-c="#7f6bb0" data-f="rgba(127,107,176,0.12)">Lotus</button>
+    </div>
+    <div class="panelhelp">click the canvas to <b>pause</b> the pen, click again to <b>resume</b> at that angle · presets replant the garden</div>
+    <div class="leaves"><i></i><i></i><i></i><i></i><i></i></div>
+  </aside>
+</div>
+<script>
+(function(){
+"use strict";
+const cvs=document.getElementById("stage");
+const ctx=cvs.getContext("2d");
+const MONO='ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+const SERIF='Georgia,"Times New Roman",serif';
+const vsplit=window.innerWidth<=720;
+let W=0,H=0,S=0,DPR=1,CX=0,CY=0;
+
+const RED_STRIPE={pen:'#d61f4f',fill:'rgba(214,31,79,0.10)'};
+let k=2,a=1,speed=1;
+let pen=RED_STRIPE.pen, fillC=RED_STRIPE.fill;
+let drawing=true,u=0,passes=0,filled=false;
+
+function resize(){
+  DPR=Math.min(2,window.devicePixelRatio||1);
+  const v=document.getElementById("view");
+  W=v.clientWidth;H=v.clientHeight;
+  const sq=Math.min(W,H);
+  S=Math.min(sq*0.78,860);
+  cvs.width=Math.round(S*DPR);cvs.height=Math.round(S*DPR);
+  cvs.style.width=S+"px";cvs.style.height=S+"px";
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  CX=S/2;CY=S/2;
+}
+window.addEventListener("resize",resize);
+
+/* ---- curve sampling ---- */
+let N=1,pts=[];
+function spanFor(k){
+  return Number.isInteger(k) ? Math.PI*2 : Math.PI*4;
+}
+function rebuildCurve(){
+  const span=spanFor(k);
+  N=Math.max(300,Math.min(4200,Math.round(span*k*90)+500));
+  pts=new Array(N);
+  for(let i=0;i<N;i++){
+    const th=i/(N-1)*span;
+    const r=Math.cos(k*th);
+    pts[i]={x:CX+r*a*S*0.36*Math.cos(th), y:CY+r*a*S*0.36*Math.sin(th)};
+  }
+  u=0;passes=0;filled=false;trail.length=0;updateReadouts();
+}
+/* drawing helpers */
+let trail=[];
+const TRAIL=110;
+function easeInOut(p){return p<0.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;}
+function drawPath(i0,i1){
+  ctx.beginPath();
+  ctx.moveTo(pts[i0].x,pts[i0].y);
+  for(let i=i0+1;i<=i1;i++)ctx.lineTo(pts[i].x,pts[i].y);
+}
+function petalCount(k){return Number.isInteger(k)? (k%2===0?2*k:k) : "—";}
+function updateReadouts(){
+  document.getElementById("kS").value=k;
+  document.getElementById("kSV").textContent=Number(k.toFixed(1));
+  document.getElementById("kF").textContent=Number(k.toFixed(2));
+  document.getElementById("pOut").textContent=petalCount(k);
+  document.getElementById("passOut").textContent=passes+1;
+}
+
+let lastT=0;
+function frame(t){
+  const dt=Math.min(0.05,(t-lastT)/1000||0.016);lastT=t;
+  ctx.clearRect(0,0,S,S);
+  /* slight canvas rotation */
+  const rot=Math.sin(t*0.00038)*0.08;
+  ctx.save();
+  ctx.translate(CX,CY);ctx.rotate(rot);ctx.translate(-CX,-CY);
+
+  /* static pale full curve underlay for orientation */
+  ctx.strokeStyle="rgba(150,60,80,0.10)";ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
+  for(let i=0;i<N;i++)ctx.lineTo(pts[i].x,pts[i].y);
+  ctx.stroke();
+
+  if(drawing){
+    u+=dt*speed/(2000/N);
+    if(u>=1){
+      u=0;passes++;
+      if(Number.isInteger(k)&&!filled){
+        filled=true;
+        drawPath(0,N-1);
+        ctx.fillStyle=fillC;ctx.fill();
+      }
+      trail.length=0;
+      updateReadouts();
+    }
+    const idx=Math.min(N-1,Math.floor(u*(N-1)));
+    const p=pts[idx];
+    trail.push({x:p.x,y:p.y,a:1});
+    if(trail.length>TRAIL)trail.shift();
+    /* tail */
+    for(let i=0;i<trail.length-1;i++){
+      const q=trail[i],r=trail[i+1];
+      const f=i/trail.length;
+      ctx.strokeStyle=pen;
+      ctx.globalAlpha=0.06+f*0.62;
+      ctx.lineWidth=0.7+f*1.6;
+      ctx.lineCap="round";
+      ctx.beginPath();ctx.moveTo(q.x,q.y);ctx.lineTo(r.x,r.y);ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+    /* head glow + pen */
+    const hg=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,34);
+    hg.addColorStop(0,"rgba(255,255,255,0.9)");hg.addColorStop(0.25,pen);hg.addColorStop(1,"rgba(214,31,79,0)");
+    ctx.fillStyle=hg;ctx.beginPath();ctx.arc(p.x,p.y,34,0,6.2832);ctx.fill();
+    ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(p.x,p.y,3.4,0,6.2832);ctx.fill();
+    /* angle readout */
+    const deg=Math.round(idx/(N-1)*360)%360;
+    document.getElementById("angOut").textContent=deg;
+  }else{
+    trail.length=0;
+    /* paused: faint full-curve ghost */
+    ctx.strokeStyle=pen;ctx.globalAlpha=0.14;ctx.lineWidth=0.8;
+    ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
+    for(let i=1;i<N;i++)ctx.lineTo(pts[i].x,pts[i].y);
+    ctx.stroke();ctx.globalAlpha=1;
+  }
+  ctx.restore();
+  requestAnimationFrame(frame);
+}
+
+/* presets */
+const btns=[...document.querySelectorAll("#presets button")];
+btns.forEach(b=>b.addEventListener("click",()=>{
+  btns.forEach(x=>x.classList.remove("on"));
+  b.classList.add("on");
+  k=parseFloat(b.dataset.k);pen=b.dataset.c;fillC=b.dataset.f;
+  rebuildCurve();updateReadouts();
+}));
+const kS=document.getElementById("kS"),aS=document.getElementById("aS"),spS=document.getElementById("spS");
+kS.addEventListener("input",()=>{k=+kS.value;btns.forEach(x=>x.classList.remove("on"));rebuildCurve();});
+aS.addEventListener("input",()=>{a=+aS.value;document.getElementById("aSV").textContent=a.toFixed(2);rebuildCurve();});
+spS.addEventListener("input",()=>{speed=+spS.value;document.getElementById("spSV").textContent=speed.toFixed(1);});
+
+cvs.addEventListener("click",()=>{
+  drawing=!drawing;
+  const st=document.getElementById("status");
+  st.classList.toggle("drawoff",!drawing);
+  document.getElementById("statusTxt").textContent=drawing?"drawing":"paused";
+});
+document.getElementById("aSV").textContent="1.00";
+/* boot */
+resize();rebuildCurve();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

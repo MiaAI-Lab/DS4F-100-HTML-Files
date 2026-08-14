@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>082 — orbit lab</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    overflow: hidden; background: #06121f;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  canvas#lab { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #panel {
+    position: fixed; right: 14px; top: 14px; bottom: 14px; width: clamp(168px, 24vw, 240px);
+    z-index: 5; background: rgba(6,18,31,.72); border: 1px solid #1e3c56;
+    border-radius: 12px; padding: 16px 14px; color: #9fc3db;
+    backdrop-filter: blur(6px); overflow-y: auto;
+  }
+  #panel h1 { font-size: 13px; letter-spacing: .22em; color: #e8f4ff; font-weight: 700; }
+  #panel .sub { font-size: 10px; color: #5d82a0; letter-spacing: .12em; margin: 2px 0 14px; }
+  #panel label { display: block; font-size: 10px; letter-spacing: .15em; text-transform: uppercase;
+    color: #7aa6c6; margin: 12px 0 3px; }
+  #panel label b { float: right; color: #22d3ee; font-weight: 700; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 3px; background: #1e3c56; border-radius: 3px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 12px; height: 12px;
+    border-radius: 50%; background: #22d3ee; border: 2px solid #06121f; margin-top: -5px; }
+  input[type=range]:focus-visible { outline: 0; }
+  input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(34,211,238,.35); }
+  #btnrow { display: flex; gap: 6px; margin-top: 14px; }
+  button {
+    flex: 1; background: #0d2a40; color: #cde9f7; border: 1px solid #24506e;
+    font-family: inherit; font-size: 11px; letter-spacing: .1em; padding: 8px 0; border-radius: 7px;
+    cursor: pointer; transition: background .2s, border-color .2s, transform .15s;
+  }
+  button:hover { background: #124060; border-color: #22d3ee; }
+  button:active { transform: translateY(1px); }
+  button:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+  #clear { color: #ffc ba; color: #ffcbaa; }
+  #status { margin-top: 12px; font-size: 10px; color: #6f97b5; line-height: 1.7; }
+  #status b { color: #22d3ee; font-weight: 600; }
+</style>
+</head>
+<body>
+<canvas id="lab"></canvas>
+<div id="panel">
+  <h1>ORBIT-LAB</h1>
+  <div class="sub">two-body field :: 082</div>
+  <label>planet mass <b id="pval">100</b></label>
+  <input type="range" id="pmass" min="40" max="400" value="100">
+  <label>time warp <b id="tval">1.0&times;</b></label>
+  <input type="range" id="warp" min="0" max="40" value="10">
+  <div id="btnrow">
+    <button id="pause">pause</button>
+    <button id="step">step</button>
+    <button id="clear">clear</button>
+  </div>
+  <div id="status">drag empty space to aim a launch &middot; drag the planet to
+    move it &middot; <b id="spd">v = 0.0</b></div>
+</div>
+<script>
+"use strict";
+const cv = document.getElementById("lab");
+const ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1, cx = 0, cy = 0;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + "px"; cv.style.height = H + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  cx = W / 2; cy = H / 2;
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ---------- bodies ---------- */
+const G = 2400;
+let bodies = [];
+let debris = [];
+let pause = false;
+let frm = 0;
+
+const planet = {
+  x: 0, y: 0, vx: 0, vy: 0, mass: 100, r: 26, kind: "planet", trail: []
+};
+const ship = {
+  x: 0, y: 0, vx: 0, vy: 0, mass: 1, r: 5, kind: "ship", trail: []
+};
+placeInitial();
+
+function placeInitial() {
+  planet.x = cx; planet.y = cy;
+  planet.mass = parseFloat(document.getElementById("pmass").value);
+  planet.r = 12 + Math.sqrt(planet.mass) * 1.6;
+  // circular-ish start so it looks alive instantly
+  const R0 = Math.min(W, H) * 0.24;
+  ship.x = cx + R0; ship.y = cy;
+  const orb = Math.sqrt(G * planet.mass / R0);
+  ship.vx = 0; ship.vy = -orb;
+}
+bodies.push(planet, ship);
+
+/* ---------- physics ---------- */
+function accelOn(b) {
+  let ax = 0, ay = 0;
+  for (const o of bodies) {
+    if (o === b) continue;
+    const dx = o.x - b.x, dy = o.y - b.y;
+    const r2 = dx * dx + dy * dy + 36;
+    const r = Math.sqrt(r2);
+    const f = G * o.mass / r2;
+    ax += f * dx / r; ay += f * dy / r;
+  }
+  return [ax, ay];
+}
+
+function step(dt) {
+  // gravity (semi-implicit Euler)
+  for (const b of bodies) {
+    const [ax, ay] = accelOn(b);
+    b.vx += ax * dt; b.vy += ay * dt;
+  }
+  for (const b of bodies) b.x += b.vx * dt, b.y += b.vy * dt;
+  for (const b of bodies) {
+    b.trail.push({ x: b.x, y: b.y });
+    if (b.trail.length > 420) b.trail.shift();
+  }
+  // collisions -> debris burst
+  for (const s of bodies.filter(b => b.kind === "ship")) {
+    const dx = s.x - planet.x, dy = s.y - planet.y;
+    const rr = planet.r + s.r + 3;
+    if (dx * dx + dy * dy < rr * rr) {
+      burst(s.x, s.y, Math.hypot(s.vx, s.vy));
+      s.dead = true;
+    }
+  }
+}
+
+function burst(x, y, speed) {
+  const n = 26;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = (0.4 + Math.random()) * (1.5 + speed * 0.6);
+    debris.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 60 + Math.random() * 40 });
+  }
+}
+
+/* ---------- rendering ---------- */
+function drawGrid() {
+  ctx.strokeStyle = "rgba(56,102,136,0.16)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x < W; x += 40) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); }
+  for (let y = 0; y < H; y += 40) { ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); }
+  ctx.stroke();
+  // frame numbers along bottom
+  ctx.font = "9px ui-monospace, Menlo, Consolas, monospace";
+  ctx.fillStyle = "rgba(104,156,196,0.5)";
+  let n = 0;
+  for (let x = 4; x < W; x += 80) ctx.fillText(String(n++).padStart(2, "0"), x, H - 6);
+  // corner ticks
+  ctx.strokeStyle = "rgba(104,156,196,0.85)";
+  ctx.lineWidth = 2;
+  const s = 14;
+  for (const [x, y, dx, dy] of [[0, 0, 1, 1], [W, 0, -1, 1], [0, H, 1, -1], [W, H, -1, -1]]) {
+    ctx.beginPath(); ctx.moveTo(x - dx * s, y); ctx.lineTo(x, y); ctx.lineTo(x, y - dy * s); ctx.stroke();
+  }
+  ctx.fillStyle = "rgba(190,230,255,.75)";
+  ctx.font = "10px ui-monospace, Menlo, Consolas, monospace";
+  ctx.fillText("ORBIT-LAB :: FRM " + String(frm).padStart(6, "0"), 12, 22);
+}
+
+function drawBodies() {
+  // trajectories first (fading)
+  for (const b of bodies) {
+    const L = b.trail.length;
+    for (let i = 3; i < L; i++) {
+      const f = i / L;
+      ctx.strokeStyle = b.kind === "ship" ? "rgba(255,255,255," + (0.30 * f).toFixed(3) + ")" : "rgba(251,146,60," + (0.22 * f).toFixed(3) + ")";
+      ctx.lineWidth = b.kind === "ship" ? 1 : 2;
+      ctx.beginPath();
+      ctx.moveTo(b.trail[i - 1].x, b.trail[i - 1].y);
+      ctx.lineTo(b.trail[i].x, b.trail[i].y);
+      ctx.stroke();
+    }
+  }
+  for (const b of bodies) {
+    if (b.kind === "planet") {
+      const rg = ctx.createRadialGradient(b.x - b.r * 0.4, b.y - b.r * 0.4, 2, b.x, b.y, b.r * 1.8);
+      rg.addColorStop(0, "#ffd29e"); rg.addColorStop(0.55, "#fb923c"); rg.addColorStop(1, "rgba(251,146,60,0)");
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fb923c";
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(255,235,210,0.9)"; ctx.lineWidth = 1.4;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "#22d3ee";
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(240,255,255,0.9)"; ctx.lineWidth = 1; ctx.stroke();
+      // glint
+      ctx.fillStyle = "rgba(255,255,255,0.9)";
+      ctx.beginPath(); ctx.arc(b.x - 1.6, b.y - 1.6, 1.4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function drawDebris() {
+  for (const d of debris) {
+    const a = d.life / 100;
+    ctx.fillStyle = "rgba(255,255,255," + (0.8 * a).toFixed(3) + ")";
+    ctx.beginPath(); ctx.arc(d.x, d.y, 1.1, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawLaunchArrow(p0, p1, speed) {
+  if (!p0) return;
+  ctx.save();
+  ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 2; ctx.setLineDash([7, 5]);
+  ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+  ctx.setLineDash([]);
+  const a = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+  ctx.translate(p1.x, p1.y); ctx.rotate(a);
+  ctx.fillStyle = "#22d3ee";
+  ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-3, -5); ctx.lineTo(-3, 5); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  document.getElementById("spd").textContent = "v = " + speed.toFixed(1);
+}
+
+let launch = null;   // {x,y} start; current end kept separate
+let cur = null;      // pointer during drag
+let pdown = false;
+
+cv.addEventListener("pointerdown", (e) => {
+  const r = cv.getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  const dgx = x - planet.x, dgy = y - planet.y;
+  if (dgx * dgx + dgy * dgy < (planet.r + 14) * (planet.r + 14)) {
+    launch = { move: true, ox: x - planet.x, oy: y - planet.y };
+  } else {
+    launch = { from: { x, y }, cur: { x, y } };
+  }
+  pdown = true;
+});
+cv.addEventListener("pointermove", (e) => {
+  const r = cv.getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  if (launch && launch.from) { launch.cur = { x, y }; cur = { x, y }; return; }
+  if (launch && launch.move) {
+    if (!pause) return;
+    planet.x = x - launch.ox; planet.y = y - launch.oy; planet.trail = [];
+  }
+});
+cv.addEventListener("pointerup", (e) => {
+  if (!launch) return;
+  if (launch.move) { launch = null; pdown = false; return; }
+  const r = cv.getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  const from = launch.from;
+  const dx = (x - from.x) * 0.06, dy = (y - from.y) * 0.06;
+  const nb = { x: from.x, y: from.y, vx: dx, vy: dy, mass: 1, r: 5, kind: "ship", trail: [] };
+  if (nb.vx * nb.vx + nb.vy * nb.vy > 0.2) bodies.push(nb);
+  launch = null; pdown = false;
+});
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); togglePause(); }
+  if (e.code === "KeyS" && pause) step(1.2);
+});
+
+/* ---------- controls ---------- */
+let warp = parseFloat(document.getElementById("warp").value) / 10;
+document.getElementById("warp").addEventListener("input", (e) => {
+  warp = parseFloat(e.target.value) / 10;
+  document.getElementById("tval").textContent = warp.toFixed(1) + "\u00d7";
+});
+document.getElementById("pmass").addEventListener("input", (e) => {
+  planet.mass = parseFloat(e.target.value);
+  planet.r = 12 + Math.sqrt(planet.mass) * 1.6;
+  document.getElementById("pval").textContent = planet.mass;
+});
+function togglePause() {
+  pause = !pause;
+  document.getElementById("pause").textContent = pause ? "resume" : "pause";
+  if (pause) { for (const b of bodies) b.trail = []; }
+}
+document.getElementById("pause").addEventListener("click", togglePause);
+document.getElementById("step").addEventListener("click", () => { if (pause) step(1.2); });
+document.getElementById("clear").addEventListener("click", () => {
+  bodies.length = 0; debris.length = 0;
+  placeInitial(); bodies.push(planet, ship);
+});
+
+/* ---------- main loop ---------- */
+function frame() {
+  frm++;
+  drawGrid();
+  if (!pause) step(1 * warp * 0.9 + 0.15);
+  for (const d of debris.slice()) {
+    d.x += d.vx; d.y += d.vy; d.vy += 0.04; d.life--;
+    if (d.life <= 0) debris.splice(debris.indexOf(d), 1);
+  }
+  drawDebris();
+  drawBodies();
+  if (launch && launch.from) drawLaunchArrow(launch.from, launch.cur, Math.hypot(launch.cur.x - launch.from.x, launch.cur.y - launch.from.y) * 0.06);
+  // prune dead ships
+  for (let i = bodies.length - 1; i >= 0; i--) if (bodies[i].dead) bodies.splice(i, 1);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>085 — ferris jelly</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    overflow: hidden; background: #ffe4ec;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  canvas#wheel { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 2; }
+  /* ---- cotton-candy clouds (CSS) ---- */
+  .cloud {
+    position: fixed; z-index: 10; pointer-events: none; opacity: .9;
+    animation: drift linear infinite;
+  }
+  .cloud .puff {
+    width: 150px; height: 96px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 55%, #fff8fb 0%, #ffe4ec 70%, rgba(255,228,236,0) 100%);
+    box-shadow: 58px 10px 0 -12px #fff7fb, 92px 26px 0 -20px #ffdbe6, 26px 24px 0 -8px #fff0f6;
+    animation: bob ease-in-out infinite alternate;
+  }
+  @keyframes drift { from { transform: translateX(-220px); } to { transform: translateX(calc(100vw + 220px)); } }
+  @keyframes bob { from { transform: translateY(-9px); } to { transform: translateY(9px); } }
+  /* ---- light pool ---- */
+  #pool {
+    position: fixed; left: 8%; bottom: -30vh; width: 52vw; height: 64vh; z-index: 1;
+    background: radial-gradient(ellipse at 50% 30%, rgba(255,237,245,.6), transparent 62%);
+    filter: blur(8px); pointer-events: none;
+  }
+  #cap {
+    position: fixed; left: max(18px, 3vw); top: 20px; z-index: 12; pointer-events: none;
+    color: #8f5a6e; letter-spacing: .04em;
+  }
+  #cap b {
+    display: block; font-size: clamp(22px, 4vw, 36px); font-weight: 800; color: #ff6f92;
+    letter-spacing: .12em; text-shadow: 2px 3px 0 rgba(255,255,255,.9);
+  }
+  #cap span { font-size: clamp(11px, 2vw, 14px); color: #c07a90; font-weight: 600; }
+  #toybar, #toykite {
+    position: fixed; z-index: 11; pointer-events: none; color: rgba(255,127,157,.85);
+  }
+  #toybar { left: 5%; bottom: 12%; transform: rotate(-4deg); font-size: clamp(26px, 5vw, 44px); }
+  #toykite { right: 8%; top: 16%; transform: rotate(9deg); font-size: clamp(20px, 3.6vw, 32px); opacity:.8; animation: bob 4s ease-in-out infinite alternate; }
+  @media (max-width: 560px) { #toykite { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="wheel"></canvas>
+<div id="pool"></div>
+<div class="cloud" style="top:6%; animation-duration:62s;"><div class="puff" style="animation-duration:5s;"></div></div>
+<div class="cloud" style="top:10%; animation-duration:88s; animation-delay:-20s;"><div class="puff" style="animation-duration:7s; transform: scale(.7);"></div></div>
+<div class="cloud" style="top:22%; animation-duration:105s; animation-delay:-50s;"><div class="puff" style="animation-duration:6s; transform: scale(.52);"></div></div>
+<div class="cloud" style="top:14%; animation-duration:73s; animation-delay:-64s;"><div class="puff" style="animation-duration:8s; transform: scale(1.15);"></div></div>
+<div class="cloud" style="top:3%; animation-duration:120s; animation-delay:-30s;"><div class="puff" style="animation-duration:5.5s; transform: scale(.4);"></div></div>
+<div id="cap"><b>FERRIS JELLY</b><span>click to stop the wheel &middot; drag to spin &middot; double-click for fireworks</span></div>
+<div id="toybar">&#127903; &nbsp; &#129419; &nbsp; &#127915;</div>
+<div id="toykite">&#129664;</div>
+<script>
+"use strict";
+const cv = document.getElementById("wheel");
+const ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + "px"; cv.style.height = H + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ---------- wheel ---------- */
+const N = 9;
+let theta = 0;          // wheel rotation
+let omega = 0.0045;     // rad per frame (slow)
+const hub = () => ({ x: W * 0.6, y: H * 0.44 });
+const R = () => Math.min(W, H) * 0.3;
+
+const jellies = [];
+for (let i = 0; i < N; i++) jellies.push({ ox: 0, oy: 3, vox: 0, voy: 0 });
+
+let pressTimer = null, downPos = null, dragAcc = 0, lastPX = null;
+let fireworks = [];
+let brake = 0;          // 0..1 braking factor while "loading"
+let brakeTimer = 0;
+let stopped = false;
+
+/* ---------- clouds drawn light, wheel in canvas ---------- */
+function drawWheel() {
+  const { x: hx, y: hy } = hub();
+  const rad = R();
+  // stand
+  ctx.strokeStyle = "#f3b3c4"; ctx.lineWidth = 10; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(hx - 34, hy + rad); ctx.lineTo(hx - rad * 0.55, hy + rad * 1.22);
+  ctx.moveTo(hx + 34, hy + rad); ctx.lineTo(hx + rad * 0.55, hy + rad * 1.22);
+  ctx.stroke();
+  // spokes + rim
+  ctx.strokeStyle = "#ff8fab"; ctx.lineWidth = 4;
+  for (let i = 0; i < N; i++) {
+    const a = theta + (i / N) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(hx + Math.cos(a) * rad, hy + Math.sin(a) * rad);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#ff7e9d"; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.arc(hx, hy, rad, 0, Math.PI * 2); ctx.stroke();
+  // rim lights (tiny candy dots that pulse)
+  for (let i = 0; i < N * 4; i++) {
+    const a = theta + (i / (N * 4)) * Math.PI * 2;
+    const x = hx + Math.cos(a) * rad, y = hy + Math.sin(a) * rad;
+    const pulse = 0.6 + 0.4 * Math.sin(t * 0.12 + i);
+    ctx.fillStyle = "rgba(126,232,194," + pulse.toFixed(2) + ")";
+    ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill();
+  }
+  // hub
+  const hg = ctx.createRadialGradient(hx - 6, hy - 6, 2, hx, hy, 22);
+  hg.addColorStop(0, "#ffd1dd"); hg.addColorStop(1, "#ff7e9d");
+  ctx.fillStyle = hg;
+  ctx.beginPath(); ctx.arc(hx, hy, 18, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.9)";
+  ctx.beginPath(); ctx.arc(hx - 5, hy - 6, 4, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawCapsule(i) {
+  const { x: hx, y: hy } = hub();
+  const rad = R();
+  const phi = theta + (i / N) * Math.PI * 2;
+  const px = hx + Math.cos(phi) * rad;
+  const py = hy + Math.sin(phi) * rad;
+  const j = jellies[i];
+  // capsule glass (upright: counter-rotated with the wheel automatically by drawing unrotated)
+  const cw = 34, ch = 44;
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.fillStyle = "rgba(255,255,255,0.42)";
+  roundRect(-cw / 2, -ch / 2, cw, ch, 9); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 2; ctx.stroke();
+  // jelly blob, gravity in capsule frame = (-sin phi, cos phi) -> wobble toward it
+  const gx = -Math.sin(phi), gy = Math.cos(phi);
+  j.vox += (gx * 0.5 - 0.11 * j.ox - 0.55 * j.vox);
+  j.voy += (gy * 0.5 - 0.11 * j.oy - 0.55 * j.voy);
+  j.ox += j.vox; j.oy += j.voy;
+  const B = 13;
+  const hues = [0, 30, 55, 150, 195, 265, 320, 20, 200];
+  const hue = hues[i % hues.length];
+  ctx.beginPath();
+  const dir = Math.atan2(j.oy, j.ox);
+  const om = Math.min(1, Math.hypot(j.ox, j.oy) / 4.6);
+  for (let k = 0; k <= 28; k++) {
+    const th = (k / 28) * Math.PI * 2;
+    const dth = th - dir;
+    const rj = B * (1 + 0.24 * om * Math.cos(dth) + 0.05 * Math.sin(6 * th + i + t * 0.05));
+    const x = Math.cos(th) * rj + j.ox * 0.35;
+    const y = Math.sin(th) * rj + j.oy * 0.35;
+    if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "hsl(" + hue + ",85%,72%)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.7)";
+  ctx.beginPath(); ctx.arc(-4, -4, 3, 0, Math.PI * 2); ctx.fill();
+  // hanger
+  ctx.strokeStyle = "#f3b3c4"; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(0, -ch / 2); ctx.lineTo(0, -ch / 2 - 7); ctx.stroke();
+  ctx.restore();
+}
+
+function drawFireworks() {
+  for (const p of fireworks) {
+    p.x += p.vx; p.y += p.vy; p.vy += 0.06; p.vx *= 0.985; p.life--;
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.c;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+let t = 0;
+function frame() {
+  t++;
+  // fill pastel sky
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#ffe4ec");
+  g.addColorStop(0.75, "#ffe4ec");
+  g.addColorStop(1, "#ffd9e0");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // soft wheel shadow pool
+  const hb = hub();
+  const eg = ctx.createRadialGradient(hb.x, hb.y + R() * 1.15, 8, hb.x, hb.y + R() * 1.15, R() * 1.1);
+  eg.addColorStop(0, "rgba(255,180,200,.35)");
+  eg.addColorStop(1, "rgba(255,180,200,0)");
+  ctx.fillStyle = eg;
+  ctx.beginPath(); ctx.arc(hb.x, hb.y + R() * 1.15, R() * 1.1, 0, Math.PI * 2); ctx.fill();
+
+  // wheel behaviour: slow spin; occasional "loading" stop
+  if (stopped) {
+    omega *= 0.93;                 // clicked stop -> heavy wobble, slow halt
+    if (Math.abs(omega) < 0.0002) { omega = 0; }
+  } else {
+    if (brakeTimer <= 0 && Math.random() < 0.0016) brakeTimer = 150; // ~every 6-25s
+    if (brakeTimer > 0) {
+      brakeTimer--;
+      brake = Math.min(1, brake + 0.02);
+      if (brakeTimer === 0) { brake = 0; setJellyImpulse(3); }
+    }
+    omega = 0.0045 * (1 - brake * 0.85);
+  }
+  theta += omega;
+  theta %= Math.PI * 2;
+
+  drawWheel();
+  for (let i = 0; i < N; i++) drawCapsule(i);
+  drawFireworks();
+  fireworks = fireworks.filter(p => p.life > 0);
+  requestAnimationFrame(frame);
+}
+
+function setJellyImpulse(v) {
+  for (const j of jellies) { j.vox += (Math.random() - 0.5) * v; j.voy += (Math.random() - 0.5) * v; }
+}
+
+/* ---------- interaction ---------- */
+cv.addEventListener("pointerdown", (e) => {
+  const r = cv.getBoundingClientRect();
+  downPos = { x: e.clientX - r.left, y: e.clientY - r.top, drag: 0, lastX: e.clientX };
+});
+cv.addEventListener("pointermove", (e) => {
+  if (!downPos) return;
+  const dx = e.clientX - downPos.lastX;
+  downPos.drag += Math.abs(e.clientX - downPos.lastX) + Math.abs(e.clientY - downPos.lastY);
+  downPos.lastX = e.clientX;
+  omega += dx * 0.0009;
+  omega = Math.max(-0.02, Math.min(0.02, omega));
+  stopped = false;
+  brake = 0; brakeTimer = 0;
+});
+cv.addEventListener("pointerup", () => {
+  if (!downPos) return;
+  if (downPos.drag < 8) {          // a click: stop the wheel, jelly wobbles hard
+    stopped = true; setJellyImpulse(2.2);
+  } else {
+    stopped = false;
+  }
+  downPos = null;
+});
+cv.addEventListener("dblclick", (e) => {
+  const r = cv.getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  const cols = ["#ff7e9d", "#7ee8c2", "#ffe066", "#9ad0ff", "#ffa3c8", "#b9a0ff"];
+  for (let i = 0; i < 46; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 5;
+    fireworks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1,
+      c: cols[i % cols.length], r: 2 + Math.random() * 2.4, life: 55 + Math.random() * 40, maxLife: 95 });
+  }
+});
+
+setJellyImpulse(0.6);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

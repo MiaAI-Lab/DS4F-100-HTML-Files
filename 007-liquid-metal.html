@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquid Metal Stage n°7</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:#050505;overflow:hidden}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  canvas{display:block;position:fixed;inset:0}
+  .caption{
+    position:fixed;left:28px;bottom:26px;color:#cfd6dc;font-weight:200;
+    font-size:12px;letter-spacing:.42em;text-transform:uppercase;opacity:.85;
+  }
+  @media(max-width:600px){.caption{left:16px;bottom:16px;font-size:10px;letter-spacing:.3em}}
+  .counter{
+    position:fixed;right:28px;bottom:26px;color:#8b949c;font-size:12px;
+    letter-spacing:.12em;font-weight:300;
+  }
+  .counter b{color:#e8eef4;font-weight:500}
+  .hint{position:fixed;right:28px;top:24px;color:#565f66;font-size:10px;letter-spacing:.22em;text-transform:uppercase}
+  .hint span{color:#9fa8b0}
+  @media(max-width:600px){.hint{display:none}}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div class="hint"><span>click</span> spawn · drag stretch · P pause</div>
+<div class="caption">Liquid Metal Stage n°7</div>
+<div class="counter" id="counter">blobs <b id="n">0</b></div>
+
+<script>
+"use strict";
+const canvas = document.getElementById("stage");
+const ctx = canvas.getContext("2d");
+const counter = document.getElementById("n");
+
+let W = 0, H = 0, DPR = 1, SCALE = 5; // render resolution divisor
+let off = null;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  canvas.style.width = W + "px"; canvas.style.height = H + "px";
+  SCALE = Math.max(3, Math.min(7, Math.round(Math.sqrt(W * H) / 260)));
+  off = document.createElement("canvas");
+  off.width = Math.ceil(W / SCALE);
+  off.height = Math.ceil(H / SCALE);
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ---------- blobs ---------- */
+let blobs = [];
+let paused = false;
+let dragging = null;
+
+function spawn(x, y, r, vx, vy) {
+  if (blobs.length >= 40) blobs.shift();
+  blobs.push({ x, y, r, rx: r, vx: vx || 0, vy: vy || 0, phase: Math.random() * 6.28, type: r > 50 ? "core" : (Math.random() < 0.3 ? "core" : "sat") });
+}
+
+/* initial stage */
+spawn(W * 0.5, H * 0.48, Math.min(W, H) * 0.14, 0, 0); // main core
+for (let i = 0; i < 5; i++) {
+  const a = (i / 5) * 6.28 + Math.random();
+  spawn(W * 0.5 + Math.cos(a) * 140, H * 0.48 + Math.sin(a) * 90, 16 + Math.random() * 18, 0, 0);
+}
+
+function step(dt) {
+  if (paused) return;
+  const t = performance.now() / 1000;
+  const core = blobs.find(b => b.type === "core") || blobs[0] || { x: W / 2, y: H / 2, r: 80 };
+
+  /* satellites orbit the core */
+  let si = 0;
+  blobs.forEach(b => {
+    if (b.type !== "sat") return;
+    const ang = b.phase + t * 0.9;
+    const orRad = core.r * 1.25 + (si % 4) * 26;
+    const tx = core.x + Math.cos(ang) * orRad * 1.15;
+    const ty = core.y + Math.sin(ang) * orRad * 0.6;
+    b.vx += (tx - b.x) * 0.0022 * dt * 60;
+    b.vy += (ty - b.y) * 0.0022 * dt * 60;
+    b.vx *= 0.985; b.vy *= 0.985;
+    si++;
+  });
+
+  /* morph the core */
+  core.r = core.rx * (1 + 0.09 * Math.sin(t * 0.7) + 0.05 * Math.sin(t * 1.9 + 1));
+
+  /* dragging */
+  if (dragging) {
+    const target = { x: dragging.mx, y: dragging.my };
+    const b = dragging.b;
+    b.vx += (target.x - b.x) * 0.006 * dt * 60;
+    b.vy += (target.y - b.y) * 0.006 * dt * 60;
+  }
+
+  /* move */
+  blobs.forEach(b => { b.x += b.vx * dt; b.y += b.vy * dt; });
+
+  /* merge close blobs */
+  for (let i = 0; i < blobs.length; i++) {
+    for (let j = i + 1; j < blobs.length; j++) {
+      const a = blobs[i], b = blobs[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      const rr = Math.max(a.r * 0.6, b.r * 0.6);
+      if (d < (a.r + b.r) * 0.75) {
+        const keep = a.r >= b.r ? a : b;
+        const kill = a.r >= b.r ? b : a;
+        keep.r += kill.r * 0.05;
+        keep.rx = keep.r;
+        blobs.splice(blobs.indexOf(kill), 1);
+        i--; break;
+      }
+    }
+  }
+  counter.textContent = blobs.length;
+}
+
+/* ---------- render ---------- */
+function render() {
+  const oc = off.getContext("2d");
+  const cw = off.width, ch = off.height;
+  const img = oc.createImageData(cw, ch);
+  const d = img.data;
+
+  const nx = cw / W, ny = ch / H; /* fraction scale */
+  let p = 0;
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const px = (x + 0.5) / nx, py = (y + 0.5) / ny;
+      let s = 0;
+      for (let i = 0; i < blobs.length; i++) {
+        const b = blobs[i];
+        const dx = px - b.x, dy = py - b.y;
+        s += (b.r * b.r) / (dx * dx + dy * dy + 1);
+      }
+      let a = (s - 1) * 255;
+      if (a < 0) a = 0; else if (a > 255) a = 255;
+      /* subtle vertical tin gradient for mass */
+      const tin = 14 * Math.sin(px * 0.01 + py * 0.013);
+      d[p]   = 202 + tin;   /* R */
+      d[p+1] = 210 + tin;   /* G */
+      d[p+2] = 218 + tin;   /* B */
+      d[p+3] = a;
+      p += 4;
+    }
+  }
+  oc.putImageData(img, 0, 0);
+
+  /* blit scaled, twice for glow */
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
+
+  /* sheen: conic rainbow ring around largest blob */
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  const big = blobs.reduce((m, b) => b.r > m.r ? b : m, blobs[0]);
+  const bx = big.x * DPR, by = big.y * DPR, br = big.r * DPR;
+  const g = ctx.createConicGradient(-Math.PI / 2 + performance.now() / 4000, bx, by);
+  g.addColorStop(0, "rgba(255,20,180,.0)");
+  g.addColorStop(0.15, "rgba(255,120,60,.8)");
+  g.addColorStop(0.33, "rgba(255,230,120,.8)");
+  g.addColorStop(0.5, "rgba(120,255,200,.8)");
+  g.addColorStop(0.66, "rgba(80,180,255,.8)");
+  g.addColorStop(0.83, "rgba(200,120,255,.8)");
+  g.addColorStop(1, "rgba(255,20,180,0)");
+  ctx.lineWidth = Math.max(10, br * 0.16);
+  ctx.strokeStyle = g;
+  ctx.beginPath();
+  ctx.arc(bx, by, br * 1.25, 0, 6.283);
+  ctx.stroke();
+
+  /* faint white rim glow */
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255,255,255,.14)";
+  ctx.beginPath(); ctx.arc(bx, by, br * 0.98, 0, 6.283); ctx.stroke();
+
+  /* specular point highlight */
+  const hx = bx + Math.cos(performance.now() / 2600) * br * 0.5;
+  const hy = by + Math.sin(performance.now() / 2600) * br * 0.5;
+  const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, br * 0.7);
+  hg.addColorStop(0, "rgba(255,255,255,.35)");
+  hg.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = hg;
+  ctx.beginPath(); ctx.arc(hx, hy, br * 0.7, 0, 6.283); ctx.fill();
+  ctx.restore();
+}
+
+/* ---------- loop ---------- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  step(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- input ---------- */
+function toCanvas(e) { return { x: e.clientX, y: e.clientY }; }
+
+canvas.addEventListener("pointerdown", e => {
+  const p = toCanvas(e);
+  canvas.setPointerCapture(e.pointerId);
+  const near = blobs
+    .map(b => ({ b, d: Math.hypot(b.x - p.x, b.y - p.y) - b.r }))
+    .sort((a, b) => a.d - b.d)[0];
+  if (near && near.d < 90) {
+    dragging = { ... near.b, mx: p.x, my: p.y };
+  } else {
+    spawn(p.x, p.y, 18 + Math.random() * 26, (Math.random() - .5) * 40, (Math.random() - .5) * 40);
+  }
+});
+canvas.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  const p = toCanvas(e);
+  dragging.mx = p.x; dragging.my = p.y;
+});
+window.addEventListener("pointerup", () => { dragging = null; });
+
+window.addEventListener("keydown", e => {
+  if (e.key === "p" || e.key === "P") {
+    paused = !paused;
+    if (!paused) last = performance.now();
+  }
+  e.preventDefault();
+});
+</script>
+</body>
+</html>

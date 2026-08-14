@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>057 · supernova — one finger fireworks lab</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#05060d;color:#d7c9a8;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  canvas{position:fixed;inset:0;width:100vw;height:100dvh;display:block;cursor:crosshair;touch-action:none}
+  #label{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:2;text-align:center;font-size:11px;letter-spacing:.34em;color:#9f9370;text-shadow:0 0 14px rgba(255,176,80,.25);pointer-events:none;white-space:nowrap}
+  #label b{color:#ffd9a0;font-weight:400}
+  #legend{position:fixed;left:22px;bottom:18px;z-index:2;font-size:11px;letter-spacing:.12em;line-height:1.9;color:#6a6f58;pointer-events:none}
+  #legend i{font-style:normal;color:#b7a97f}
+  #legend b{color:#ffd9a0;font-weight:400}
+  .charge{position:fixed;z-index:3;width:54px;height:54px;border:1px solid rgba(255,217,160,.7);border-radius:50%;pointer-events:none;display:none;box-shadow:0 0 18px rgba(255,176,80,.45)}
+  .charge .ring{position:absolute;inset:6px;border-radius:50%;border:2px solid rgba(255,217,160,.9);border-top-color:transparent;transform:rotate(0deg)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="label">SUPERNOVA <b>·</b> cosmic fireworks for one finger</div>
+<div id="legend"><i>click</i> ignite · <i>hold 1s</i> triple slow ring · <i>hold 2s</i> finale · <i>double-click</i> clear sky</div>
+<div class="charge" id="charge"><div class="ring" id="ring"></div></div>
+<script>
+"use strict";
+const cv=document.getElementById("c"),ctx=cv.getContext("2d");
+const chargeEl=document.getElementById("charge"),ringEl=document.getElementById("ring");
+let W=0,H=0,DPR=1;
+let burning=false,pressed=false,pressT=0,pressX=0,pressY=0,wasDouble=false,lastClick=0;
+let particles=[],waves=[];
+const MAXP=2400;
+let last=performance.now();
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+"px";cv.style.height=H+"px";
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  spawnAmbient();
+}
+function spawnAmbient(){/* ambient painted once by stars below */}
+function star(){return {x:Math.random()*W,y:Math.random()*H,sz:.4+Math.random()*.9,br:.3+Math.random()*.5};}
+function ambient(){ctx.fillStyle="rgba(5,6,13,0.93)";ctx.fillRect(0,0,W,H);ctx.fillStyle="#bfc7dd";for(let i=0;i<Math.round(W*H/9000);i++){const s=star();ctx.globalAlpha=s.br;ctx.fillRect(s.x,s.y,s.sz,s.sz);}ctx.globalAlpha=1;}
+function clearCanvas(){ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle="rgba(5,6,13,1)";ctx.fillRect(0,0,W,H);ambient();ctx.restore();}
+function burst(x,y,scale){
+  const n=Math.round(90+120*scale);
+  for(let i=0;i<n;i++){
+    if(particles.length>=MAXP)particles.shift();
+    const ang=Math.random()*6.2832,sp=(6+Math.random()*22)*scale*(.4+Math.random()*.6);
+    const hue=Math.random()<.5?42-Math.random()*10:(Math.random()<.5?0:Math.random()*40+270);
+    particles.push({x,y,vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp,life:1,dec:.012+Math.random()*.018,sz:.8+Math.random()*2.4*scale,color:"hsl("+hue+" 95% "+(60+Math.random()*16)+"%)"});
+  }
+  waves.push({x,y,rad:4,spd:9*scale+4,life:1,color:"rgba(255,236,200,.9)"});
+  if(scale>=1.6){cv.style.filter="brightness(1.18)";setTimeout(()=>cv.style.filter="",140);}
+}
+function finale(x,y){
+  for(let i=0;i<8;i++){const a=i*Math.PI/4;burst(x+Math.cos(a)*90,y+Math.sin(a)*90,1.15);}
+}
+function frame(now){
+  const dt=Math.min((now-last)/16.7,4);last=now;
+  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle="rgba(5,6,13,0.32)";ctx.fillRect(0,0,W,H);
+  // charge UI
+  if(pressed){
+    const c=(performance.now()-pressT)/1000;
+    chargeEl.style.display="block";
+    chargeEl.style.left=(pressX-27)+"px";chargeEl.style.top=(pressY-27)+"px";
+    ringEl.style.transform="rotate("+(c*360)+"deg)";
+    chargeEl.style.borderColor=c>=2?"rgba(255,120,200,.85)":c>=1?"rgba(255,200,120,.8)":"rgba(255,217,160,.7)";
+    chargeEl.style.boxShadow=c>=2?"0 0 24px rgba(255,90,180,.8)":c>=1?"0 0 24px rgba(255,176,80,.7)":"0 0 18px rgba(255,176,80,.45)";
+  }else chargeEl.style.display="none";
+  ctx.globalCompositeOperation="lighter";
+  for(let i=waves.length-1;i>=0;i--){const w=waves[i];w.rad+=w.spd*dt;w.life-=.0035*dt;ctx.strokeStyle=w.color;ctx.lineWidth=2+10*w.life;ctx.globalAlpha=Math.max(0,w.life);ctx.beginPath();ctx.arc(w.x,w.y,w.rad,0,6.283);ctx.stroke();if(w.life<=0)waves.splice(i,1);}
+  ctx.globalAlpha=1;
+  for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.98;p.vy*=.98;p.vy+=.02;p.life-=p.dec*dt;if(p.life<=0){particles.splice(i,1);continue;}ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.sz*Math.max(.3,p.life*1.6),0,6.283);ctx.fill();ctx.globalAlpha=1;}
+  ctx.restore();
+  requestAnimationFrame(frame);
+}
+cv.addEventListener("pointerdown",e=>{pressed=true;pressT=performance.now();pressX=e.clientX;pressY=e.clientY;cv.setPointerCapture(e.pointerId);});
+window.addEventListener("pointerup",e=>{if(!pressed)return;pressed=false;const dur=(performance.now()-pressT)/1000;const now=performance.now();const dbl=(now-lastClick)<350&&Math.hypot(e.clientX-pressX,e.clientY-pressY)<14;lastClick=now;
+  if(dbl){clearCanvas();particles.length=0;waves.length=0;return;}
+  if(dur>=2){finale(pressX,pressY);}
+  else if(dur>=1){burst(pressX,pressY,3);}
+  else burst(pressX,pressY,1);
+});
+window.addEventListener("resize",()=>{clearCanvas();});
+ambient();requestAnimationFrame(frame);
+</script>
+</body>
+</html>

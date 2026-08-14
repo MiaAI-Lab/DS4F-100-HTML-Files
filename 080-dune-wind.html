@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>080 — Dune Wind</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{height:100%;overflow:hidden;background:#f2c988;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  #sky{position:fixed;inset:0;background:linear-gradient(#ffd9a0 0%, #ffeac4 55%, #f6d9aa 78%, #eec37f 100%);}
+  #haze{position:fixed;inset:0;background:linear-gradient(180deg, rgba(255,240,215,0) 0%, rgba(255,238,214,.28) 40%, rgba(242,201,136,.12) 100%);mix-blend-mode:soft-light;pointer-events:none;}
+  canvas#c{position:fixed;inset:0;display:block;}
+  #head{position:fixed;top:14px;left:20px;z-index:5;pointer-events:none;}
+  #head h1{font:200 24px/1 Georgia,"Times New Roman",serif;color:#6e4a26;letter-spacing:.05em;}
+  #head p{font:500 10px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:rgba(110,74,38,.55);letter-spacing:.22em;}
+  #panel{position:fixed;top:16px;right:18px;z-index:5;display:flex;flex-direction:column;gap:12px;min-width:168px;background:rgba(255,244,222,.5);border:1px solid rgba(122,82,48,.4);border-radius:16px;padding:14px 16px;backdrop-filter:blur(8px);}
+  #panel .lbl{font:600 9px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.22em;color:#7a5230;}
+  #panel .row{display:flex;align-items:center;gap:8px;}
+  #panel input{flex:1;accent-color:#c08d4f;}
+  #panel .num{font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#6e4a26;min-width:24px;text-align:right;}
+  #windtag{position:fixed;bottom:16px;right:20px;z-index:5;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;}
+  #arrow{width:46px;height:46px;border:1px solid rgba(122,82,48,.5);border-radius:50%;background:rgba(255,244,222,.4);backdrop-filter:blur(4px);position:relative;}
+  #arrow b{position:absolute;inset:7px;display:block;background:transparent;}
+  #windtag span{font:600 9px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.24em;color:#7a5230;}
+  #cap{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:5;font:200 12px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:.14em;color:rgba(110,74,38,.8);text-transform:uppercase;text-align:center;width:min(660px,90vw);background:rgba(255,244,222,.35);border-radius:999px;padding:8px 18px;}
+  @keyframes drift{from{background-position:0 0}to{background-position:-240px 0}}
+  #streaks{position:fixed;inset:0;z-index:2;pointer-events:none;background:repeating-linear-gradient(98deg, rgba(255,255,255,0) 0 70px, rgba(255,244,220,.4) 70px 74px, rgba(255,255,255,0) 74px 160px);background-size:240px 100%;animation:drift 7s linear infinite;mix-blend-mode:soft-light;}
+</style>
+</head>
+<body>
+<div id="sky"></div>
+<div id="haze"></div>
+<div id="streaks"></div>
+<canvas id="c"></canvas>
+<div id="head"><h1>Dune Wind</h1><p>080 · breathe on the desert</p></div>
+<div id="panel">
+  <div class="lbl">WIND STRENGTH</div>
+  <div class="row"><input id="str" type="range" min="0" max="100" value="45"><span class="num" id="strv">45</span></div>
+  <div class="lbl" style="margin-top:4px">— move the mouse to blow —</div>
+</div>
+<div id="windtag"><div id="arrow" title="wind"><b></b></div><span>WIND</span></div>
+<div id="cap">blow with the mouse · click for a gust · watch the ridges crawl</div>
+<noscript style="position:fixed;inset:auto 0 40px 0;text-align:center;color:#6e4a26;">Enable JavaScript to stir the sand.</noscript>
+<script>
+"use strict";
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+let W=innerWidth,H=innerHeight,DPR=1;
+function resize(){DPR=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';cx.setTransform(DPR,0,0,DPR,0,0);}
+addEventListener('resize',resize);
+
+/* ---------- heightfield ---------- */
+const GR=110, RA=34, GX=GR+2, GY=RA+2;
+const h=new Float32Array(GX*GY);
+let nm=new Float32Array(GX*GY);
+function idx(x,y){return (y)*(GX)+(x);}
+function initField(){
+  for(let y=0;y<GY;y++)for(let x=0;x<GX;x++){
+    const nx=x/GR, ny=y/RA;
+    let v=0;
+    v+=Math.sin(nx*6.2+1.7)*Math.sin(ny*4.1+0.4)*0.5;
+    v+=Math.sin(nx*13.7+3.1)*Math.sin(ny*9.3+1.1)*0.22;
+    v+=Math.sin((nx*3.1+ny*2.3)*6.28)*0.3*Math.exp(-Math.pow(nx-0.5,2)*6);
+    v+=Math.sin(ny*2.4+Math.sin(nx*7.7)*1.3)*0.35;
+    h[idx(x,y)]=v*0.5+0.5+ (Math.random()-0.5)*0.06;
+  }
+  smooth(3);
+}
+function smooth(n){for(let s=0;s<n;s++){
+  const tmp=new Float32Array(h);
+  for(let y=1;y<GY-1;y++)for(let x=1;x<GX-1;x++){
+    h[idx(x,y)]=(tmp[idx(x-1,y)]+tmp[idx(x+1,y)]+tmp[idx(x,y-1)]+tmp[idx(x,y+1)]+tmp[idx(x,y)]*4)/8;
+  }}}
+
+/* ---------- sand grains ---------- */
+const N=820;
+const grains=[];
+for(let i=0;i<N;i++)grains.push({x:Math.random()*GX,y:Math.random()*GY});
+
+/* ---------- wind model ---------- */
+let strength=0.45;
+const strEl=document.getElementById('str'),strV=document.getElementById('strv');
+strEl.addEventListener('input',()=>{strength=+strEl.value/100;strV.textContent=strEl.value;});
+let windDX=0.82, windDY=0.22;      // global wind direction (angled down-right, screen space)
+let gust=0;
+let mx=W/2,my=H*0.3, mdown=false, mlx=mx,mly=my, mvx=0,mvy=0;
+addEventListener('pointermove',e=>{mvx=e.clientX-mlx;mvy=e.clientY-mly;mlx=e.clientX;mly=e.clientY;mx=e.clientX;my=e.clientY;});
+addEventListener('pointerdown',e=>{mdown=true;gust=2.2;mlx=e.clientX;mly=e.clientY;});
+addEventListener('pointerup',()=>mdown=false);
+
+/* screen projection of field + transport */
+const AMP=H*0.10, BAND_TOP=H*0.44, BAND=H*0.5;
+function projY(x,y,hh){const t=y/RA;const p=Math.pow(t,1.35);return BAND_TOP+p*BAND-hh*AMP*(0.55+0.75*p);}
+function projX(x,y){const t=y/RA;const p=Math.pow(t,1.35);const skew=(x/GR-0.5)*W*0.06*p;return (x/GR)*W+skew;}
+
+function transport(now){
+  const t=now*0.001;
+  const speed=0.4+strength*2.6+gust*1.8;
+  gust*=0.93;
+  // mouse acts as wind source: local swirl pushing grains outward
+  const mwx=mx/W*GX, mwy=(my/H)*RA;
+  for(const g of grains){
+    // global wind
+    let dx=windDX, dy=windDY;
+    // local blow: push away from mouse (you blow the sand)
+    const ldx=g.x-mwx, ldy=g.y-mwy, ld=Math.hypot(ldx,ldy)||1;
+    if(mdown&&ld<6){dx=ldx/ld*2+dx*0.4; dy=ldy/ld*2+dy*0.4;
+    }else if(ld<4){dx+=ldx/ld*0.6;dy+=ldy/ld*0.6;}
+    const hop=speed*(0.6+Math.random()*1.2);
+    const nx=g.x+dx*hop*0.5, ny=g.y+dy*hop*0.5;
+    if(nx<0||nx>GX-1||ny<0||ny>GY-1){g.x=Math.random()*GX;g.y=Math.random()*GY;continue;}
+    const h0=h[idx(S(g.x),S(g.y))];
+    const h1=h[idx(S(nx),S(ny))];
+    const diff=h0-h1;
+    // erosion if downhill in wind dir, deposition if uphill
+    const q=0.02*(0.5+Math.random())*speed;
+    if(diff>0.015){
+      // erode crest: take a bit from here, add to there -> grain rolls
+      h[idx(S(g.x),S(g.y))]-=q*0.35;
+      h[idx(S(nx),S(ny))]+=q;
+    }else if(diff<-0.015){
+      // deposition on the slip face: grain stops, piles up
+      h[idx(S(nx),S(ny))]+=q*0.8;
+    }else{
+      h[idx(S(nx),S(ny))]+=q*0.15; // gentle drift
+    }
+    // lazy spreading keeps dunes from self-eroding to a plane
+    g.x=nx;g.y=ny;
+  }
+  // occasional smoothing pass to avoid spiky noise
+  if(Math.random()<0.12){
+    const x=1+Math.floor(Math.random()*(GX-2)),y=1+Math.floor(Math.random()*(GY-2));
+    h[idx(x,y)]=(h[idx(x-1,y)]+h[idx(x+1,y)]+h[idx(x,y-1)]+h[idx(x,y+1)]+h[idx(x,y)]*4)/8;
+  }
+}
+function S(v){return v<0?0:v>GX-0.5?GX-0.5:v;}
+
+/* ---------- rendering ---------- */
+const Lx=-0.55, Ly=-0.45; // light from upper-left
+const COL_LIT=[224,180,114], COL_SH=[122,82,48];
+function clamp(v,a,b){return v<a?a:v>b?b:v;}
+function fieldGrad(x,y){
+  const l=h[idx(x-1,y)], r=h[idx(x+1,y)], u=h[idx(x,y-1)], d=h[idx(x,y+1)];
+  return [ (r-l)*0.5, (d-u)*0.5 ];
+}
+function render(now){
+  const t=now*0.001;
+  cx.clearRect(0,0,W,H);
+  // heat shimmer band on horizon
+  const hz=cx.createLinearGradient(0,BAND_TOP-14,0,BAND_TOP+26);
+  hz.addColorStop(0,'rgba(255,238,205,0)');hz.addColorStop(.5,'rgba(255,238,205,.5)');hz.addColorStop(1,'rgba(255,238,205,0)');
+  cx.fillStyle=hz;cx.fillRect(0,BAND_TOP-14,W,40);
+
+  // land, back to front
+  for(let y=0;y<RA;y++){
+    const y1c=y+1;
+    for(let x=0;x<GR;x++){
+      const hh=h[idx(x,y)], hhn=h[idx(x,y1c)];
+      const g=fieldGrad(x,y);
+      // brightness from slope along light
+      let br=0.58+0.62*clamp(1-g[0]*Lx-g[1]*Ly,0,1.6);
+      // ripple shimmer: normals sparkle faintly as they migrate
+      br+=Math.sin(x*0.9-y*0.7+t*2.0)*0.035*(g[0]*g[0]>0.02?1:0.3);
+      // atmosphere wash: far = paler
+      const dist=(y/RA);
+      br=br*(1-dist*0.45)+0.5*dist;
+      const cx0=projX(x,y), cx1=projX(x,y1c);
+      const cy0=projY(x,y,hh), cy1=projY(x,y1c,hhn);
+      const r=Math.round(COL_LIT[0]*br+COL_SH[0]*(1-br));
+      const g2=Math.round(COL_LIT[1]*br+COL_SH[1]*(1-br));
+      const b2=Math.round(COL_LIT[2]*br+COL_SH[2]*(1-br));
+      cx.fillStyle=`rgb(${r},${g2},${b2})`;
+      cx.beginPath();
+      cx.moveTo(cx0,cy0);
+      cx.lineTo(cx1,cy1);
+      cx.lineTo(cx1,H);
+      cx.lineTo(cx0,H);
+      cx.closePath();cx.fill();
+    }
+  }
+  // grain flecks
+  cx.lineWidth=1;
+  for(const g of grains){
+    const gx=projX(g.x,g.y), gy=projY(g.x,g.y,h[idx(S(g.x),S(g.y))])+2;
+    if(gy<BAND_TOP)continue;
+    cx.fillStyle=(g.x+g.y)%2?'rgba(122,82,48,.4)':'rgba(224,180,114,.5)';
+    cx.fillRect(gx,gy,1.4,1.4);
+  }
+  // wind arrow
+  drawArrow(now);
+}
+function drawArrow(now){
+  const cx2=W-39, cy2=H-52;
+  const a=Math.atan2(windDY,windDX);
+  const len=Math.min(20,6+strength*16+gust*4);
+  cx.save();
+  cx.translate(cx2,cy2);
+  cx.rotate(a);
+  cx.strokeStyle='#7a5230';cx.lineWidth=2;cx.lineCap='round';
+  cx.beginPath();cx.moveTo(-len,0);cx.lineTo(len,0);cx.stroke();
+  cx.fillStyle='#7a5230';
+  cx.beginPath();cx.moveTo(len+4,0);cx.lineTo(len-3,-4);cx.lineTo(len-3,4);cx.closePath();cx.fill();
+  // little particles carried in the wind
+  for(let i=0;i<3;i++){
+    const p=((now*0.0048*(i+1)+i*0.31)%1);
+    const px=-len+p*(len*2.6), py=Math.sin(p*9+i)*3;
+    cx.fillStyle='rgba(122,82,48,.5)';
+    cx.fillRect(px,py,1.5,1.5);
+  }
+  cx.restore();
+}
+
+/* ---------- loop ---------- */
+function frame(now){
+  transport(now);
+  // gentle global damping keeps heights from running away
+  for(let y=1;y<GY-1;y+=3)for(let x=1;x<GX-1;x+=3){
+    const n=idx(x,y);h[n]+=(0.55-h[n])*0.0022;
+  }
+  render(now);
+  requestAnimationFrame(frame);
+}
+resize();initField();
+requestAnimationFrame(frame);
+
+</script>
+</body>
+</html>

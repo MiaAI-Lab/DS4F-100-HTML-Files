@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zen Sand — a rock garden to rake</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  body{background:#efe7d4;display:flex;align-items:center;justify-content:center}
+  #frame{position:relative;width:min(96vw,96vh);aspect-ratio:1.6/1;min-height:440px;border-radius:30px;box-shadow:0 30px 70px rgba(90,70,30,0.45), inset 0 0 0 10px #d8c9a8, inset 0 0 0 12px #b8a888;overflow:hidden;background:#e3d5b8}
+  #sand{position:absolute;inset:0;display:block;touch-action:none;cursor:none}
+  .stone{position:absolute;border-radius:44% 44% 48% 48%/40% 40% 60% 60%;background:radial-gradient(circle at 32% 28%,#c3c9d2,#8a8f98 62%,#686d75);box-shadow:inset -6px -8px 14px rgba(50,52,56,0.5), 0 6px 10px rgba(80,70,40,0.35);cursor:grab;touch-action:none;z-index:3}
+  .stone.grabbed{cursor:grabbing}
+  .stone::after{content:"";position:absolute;left:18%;top:60%;width:150%;height:30%;border-radius:50%;background:radial-gradient(ellipse at center, rgba(90,78,50,0.5), transparent 70%);transform:translate(-24%,0)}
+  #toolbar{position:absolute;left:50%;top:18px;transform:translateX(-50%);z-index:5;display:flex;gap:6px;padding:7px;background:rgba(255,251,240,0.75);border:1px solid #d3c5a2;border-radius:40px;box-shadow:0 10px 24px rgba(90,70,30,0.28)}
+  .tool{border:none;background:transparent;color:#8a7c58;font:inherit;font-size:11px;letter-spacing:2px;text-transform:uppercase;padding:8px 16px;border-radius:30px;cursor:pointer;transition:transform .2s cubic-bezier(.34,1.56,.64,1),background .2s,color .2s}
+  .tool:hover{transform:translateY(-1px)}
+  .tool.active{background:#8a7c58;color:#f5eee0;box-shadow:0 4px 0 rgba(120,100,60,0.35)}
+  #info{position:absolute;left:24px;bottom:20px;z-index:5;color:#a2926e;font-size:10px;letter-spacing:2.5px;text-transform:uppercase;pointer-events:none;max-width:70%}
+  #info b{display:block;color:#75684a;font-size:14px;letter-spacing:4px;margin-bottom:6px;font-weight:600}
+  /* grain dither overlay */
+  #grain{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0.5;mix-blend-mode:multiply}
+  #grain{background-image:radial-gradient(rgba(120,100,60,0.28) 1px,transparent 1.6px);background-size:4px 4px}
+  @keyframes jitter{0%{transform:translate(0,0)}25%{transform:translate(1px,-1px)}50%{transform:translate(-1px,0)}75%{transform:translate(0,1px)}100%{transform:translate(0,0)}}
+  #grain{animation:jitter 0.35s steps(1) infinite}
+  #leaf{position:absolute;z-index:5;width:16px;height:22px;opacity:0}
+  #veil{position:absolute;inset:0;background:#e7dcc3;opacity:0;z-index:6;pointer-events:none;transition:opacity 30s ease}
+  @media (max-width:720px){ #frame{aspect-ratio:auto;height:calc(100dvh - 24px);width:calc(100vw - 24px)} #info{display:none} }
+</style>
+</head>
+<body>
+<div id="frame">
+  <canvas id="sand"></canvas>
+  <div id="grain"></div>
+  <div id="leaf"></div>
+  <div id="toolbar">
+    <button class="tool active" data-tool="rake">Rake</button>
+    <button class="tool" data-tool="stone">Stone</button>
+    <button class="tool" data-tool="erase">Erase</button>
+    <button class="tool" data-tool="breeze">Breeze</button>
+  </div>
+  <div id="info"><b>ENSUI &middot; STONE GARDEN</b>drag to rake · tap for a small wave · sunlight from the upper left</div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('sand');
+  const ctx = cv.getContext('2d');
+  const frame = document.getElementById('frame');
+  const leaf = document.getElementById('leaf');
+  const tools = [...document.querySelectorAll('.tool')];
+
+  let W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize() {
+    const r = frame.getBoundingClientRect();
+    W = r.width; H = r.height;
+    const tmp = document.createElement('canvas'); tmp.width = cv.width; tmp.height = cv.height;
+    const tctx = tmp.getContext('2d');
+    if (cv.width) tctx.drawImage(cv, 0, 0); // preserve old art
+    cv.width = W * DPR; cv.height = H * DPR;
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.drawImage(tmp, 0, 0, W, H); // re-scale previous art (approximate)
+    ctx.clearRect(0, 0, W, H); // simpler: clear on resize
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---- tools ----
+  let activeTool = 'rake';
+  tools.forEach(t => t.addEventListener('click', () => {
+    tools.forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    activeTool = t.dataset.tool;
+    if (activeTool === 'breeze') leafLife = 1; // release a leaf
+  }));
+
+  let drawing = false, lastPt = null;
+  const SAND_DARK = 'rgba(201,184,150,0.9)';
+  const SAND_LIGHT = 'rgba(241,227,199,0.9)';
+  const SAND = 'rgba(224,211,180,1)';
+
+  function rakeStroke(px0, py0, px1, py1) {
+    const dx = px1 - px0, dy = py1 - py0;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const steps = Math.max(1, Math.ceil(len / 6));
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const px = px0 + dx * t, py = py0 + dy * t;
+      const wob = Math.sin(t * 16 + s * 0.8) * 1.6; // wavy crest
+      // dark groove then light highlight: alternating strips per ripple wavelength
+      const wave = Math.floor(t * 16 + s * 0.8) % 4;
+      const off = wave < 2 ? -2.6 : 2.6;
+      ctx.strokeStyle = wave < 2 ? SAND_DARK : SAND_LIGHT;
+      ctx.lineWidth = wave < 2 ? 2 : 1.6;
+      ctx.globalAlpha = wave < 2 ? 0.85 : 0.95;
+      ctx.beginPath();
+      ctx.moveTo(px + nx * off + nx * wob, py + ny * off + ny * wob);
+      ctx.lineTo(px + nx * (off + 5) + nx * wob, py + ny * (off + 5) + ny * wob);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function tapWave(x, y) {
+    // a small concentric ripple: rings expanding drawn as groove circles
+    for (let r = 6; r < 90; r += 6) {
+      const a = (performance.now() * 0.004 - r) % 1;
+      ctx.globalAlpha = Math.max(0, 1 - r / 95) * 0.7;
+      ctx.strokeStyle = SAND_DARK; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = SAND_LIGHT; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(x, y, r + 2.5, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // stones
+  const STONE_COLORS = ['#8a8f98', '#97a0ab', '#7d858f', '#a6adbb', '#757d88'];
+  function makeStone(x, y) {
+    const s = document.createElement('div');
+    s.className = 'stone';
+    const r = 16 + Math.random() * 22;
+    s.style.width = r * 2.2 + 'px';
+    s.style.height = r * 1.5 + 'px';
+    s.style.left = (x - r * 1.1) + 'px';
+    s.style.top = (y - r * 0.75) + 'px';
+    const tint = STONE_COLORS[Math.floor(Math.random() * STONE_COLORS.length)];
+    s.style.background = 'radial-gradient(circle at 32% 28%, #c3c9d2, ' + tint + ' 62%, ' + shade(tint) + ')';
+    frame.appendChild(s);
+    bindStone(s);
+    return s;
+  }
+  function shade(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    r = Math.max(0, r - 40); g = Math.max(0, g - 40); b = Math.max(0, b - 40);
+    return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+  }
+  function bindStone(el) {
+    let down = null;
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      down = { x: e.clientX, y: e.clientY, ox: parseFloat(el.style.left), oy: parseFloat(el.style.top) };
+      el.classList.add('grabbed');
+    });
+    window.addEventListener('pointermove', e => {
+      if (!down || down.el !== el) return;
+      el.style.left = (down.ox + e.clientX - down.x) + 'px';
+      el.style.top = (down.oy + e.clientY - down.y) + 'px';
+    });
+    window.addEventListener('pointerup', () => {
+      if (down && down.el === el) { el.classList.remove('grabbed'); down = null; }
+    });
+  }
+
+  // ---- pointer on sand ----
+  cv.addEventListener('pointerdown', e => {
+    const r = frame.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (activeTool === 'stone') { makeStone(x, y); return; }
+    drawing = true;
+    lastPt = { x, y };
+    if (activeTool === 'rake') rakeStroke(x, y, x, y);
+    tapWave(x, y);
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drawing) return;
+    const r = frame.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (activeTool === 'rake') rakeStroke(lastPt.x, lastPt.y, x, y);
+    else if (activeTool === 'erase') eraseDot(x, y);
+    lastPt = { x, y };
+  });
+  window.addEventListener('pointerup', () => { drawing = false; });
+  window.addEventListener('pointercancel', () => { drawing = false; });
+
+  function eraseDot(x, y) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    const g = ctx.createRadialGradient(x, y, 2, x, y, 34);
+    g.addColorStop(0, 'rgba(0,0,0,1)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // ---- breeze: slow erasure + drifting leaf ----
+  let leafLife = 0, leafX = 0, leafY = 0;
+  function breezeTick() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,0.004)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+    // leaf
+    if (leafLife <= 0 && Math.random() < 0.004) leafLife = 1;
+    if (leafLife > 0) {
+      leafLife -= 0.003;
+      leafX += 0.8 + leafLife * 16;
+      leafY += 0.1;
+      leaf.style.opacity = Math.min(1, leafLife * 60) * 0.85;
+      leaf.style.left = (leafX % W) + 'px';
+      leaf.style.top = ((leafY % H)) + 'px';
+      leaf.style.transform = 'rotate(' + (leafX * 0.3) + 'deg)';
+      if (leafX > W) leafX = 0;
+    }
+  }
+
+  // slow natural decay even without breeze (stillness)
+  setInterval(() => {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,0.0006)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }, 100);
+
+  // main loop only drives breeze + tap waves
+  function loop() {
+    if (activeTool === 'breeze') breezeTick();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

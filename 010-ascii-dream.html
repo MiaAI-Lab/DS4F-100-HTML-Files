@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASCII Dream — a living panorama</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:#000;overflow:hidden}
+  body{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  #aframe{display:block;position:fixed;inset:0;letter-spacing:0}
+  .status{
+    position:fixed;left:12px;right:12px;bottom:10px;display:flex;justify-content:space-between;
+    font-size:11px;letter-spacing:.06em;color:var(--fg);opacity:.92;mix-blend-mode:screen;
+    z-index:5;pointer-events:none;white-space:nowrap;
+  }
+  .status .time{opacity:.8}
+  .status .seed{opacity:.6}
+  .status .pal{font-weight:700}
+  @media(max-width:640px){.status{font-size:9px}}
+  .hint{position:fixed;top:14px;left:50%;transform:translateX(-50%);color:#3f9fond;font-size:0}
+  .hint{color:transparent;pointer-events:none}
+</style>
+</head>
+<body>
+
+<canvas id="aframe"></canvas>
+<div class="status" id="status">
+  <span id="time">00:00:00</span>
+  <span id="palname" class="pal">PHOSPHOR</span>
+  <span id="seedline">seed</span>
+  <span id="seedval">0000</span>
+</div>
+<div class="hint" id="hint"></div>
+
+<script>
+"use strict";
+const cv = document.getElementById("aframe");
+const ctx = cv.getContext("2d");
+const status = document.getElementById("status");
+const tTime = document.getElementById("time");
+const tPal = document.getElementById("palname");
+const tSeedLine = document.getElementById("seedline");
+const tSeed = document.getElementById("seedval");
+
+let W = 0, H = 0;
+function resize(){
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * devicePixelRatio;
+  cv.height = H * devicePixelRatio;
+  cv.style.width = W + "px"; cv.style.height = H + "px";
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ---------- palette ---------- */
+const PALETTES = {
+  phosphor: { fg: "#33ff66", name: "PHOSPHOR" },
+  amber:    { fg: "#ffb000", name: "AMBER" },
+  ice:      { fg: "#9fdcff", name: "ICE" },
+};
+let pal = PALETTES.phosphor;
+
+/* ---------- seeded PRNG ---------- */
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+let seed = Math.floor(Math.random() * 10000);
+let rand = mulberry32(seed);
+
+/* ---------- value noise heightmap ---------- */
+const W_FAR = 200, W_NEAR = 240; /* horizontal resolution */
+let hFar = [], hNear = [];
+function buildTerrain(){
+  hFar = makeNoise(W_FAR);
+  hNear = makeNoise(W_NEAR);
+}
+function makeNoise(w){
+  const grid = [];
+  for (let i = 0; i < w; i++) grid.push(rand() * 2 - 1);
+  return grid;
+}
+function smoothNoise(grid, i, period){
+  const a = grid[((i % period) + period) % period], b = grid[(((i+1) % period) + period) % period];
+  return a; /* per-column constant gives ridged vertical noise */
+}
+buildTerrain();
+
+/* ---------- characters ---------- */
+const CHARS = " .:-=+*#%@"; /* brightness: darkest first */
+function charFor(v){ const idx = Math.max(0, Math.min(CHARS.length - 1, Math.floor(v * (CHARS.length - 1)))); return CHARS[idx]; }
+
+/* styles */
+const CELLS_X = 200, SCROLL = { far: 0, near: 0 };
+
+/* incoming key ripples */
+let ripples = [];
+let keys = [];
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "1") { pal = PALETTES.phosphor; refreshStatus(); }
+  else if (e.key === "2") { pal = PALETTES.amber; refreshStatus(); }
+  else if (e.key === "3") { pal = PALETTES.ice; refreshStatus(); }
+  else if (e.key === "r" || e.key === "R") { seed = Math.floor(Math.random()*10000); rand = mulberry32(seed); buildTerrain(); tSeed.textContent = seed; refreshStatus(); }
+  else if (e.key === " ") { /* nothing */ }
+  else if (e.key.length === 1) {
+    ripples.push({ ch: e.key.toUpperCase(), x: Math.random(), t: 0, glyph: e.key });
+    if (ripples.length > 24) ripples.shift();
+  }
+  e.preventDefault();
+});
+
+function refreshStatus(){
+  tPal.textContent = pal.name;
+  ctx.fillStyle = pal.fg;
+}
+
+/* ---------- terrain per column (world space) ---------- */
+function terrainHeight(x, hArr, w, base){
+  const xi = ((x % w) + w) % w;
+  let h = hArr[xi];
+  /* fractal: add a second octave */
+  const x2 = ((x * 3) % w + w) % w;
+  h = h * 0.7 + hArr[x2] * 0.3;
+  return base + (h * 0.5 + 0.5) * base;
+}
+
+/* two parallax layers with ripple displacement */
+function render(){
+  const dpr = devicePixelRatio;
+  const cellH = Math.max(15, Math.min(18, H / 70));
+  const cellW = cellH * 1.15;
+  const cols = Math.ceil(W / cellW);
+  const rows = Math.ceil(H / cellH);
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W * dpr, H * dpr);
+  ctx.fillStyle = pal.fg;
+  ctx.font = (cellH * dpr) + "px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
+  ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.letterSpacing = "";
+
+  const now = performance.now() / 1000;
+  const driftFar = now * 4.2;
+  const driftNear = now * 9.0;
+
+  /* ripple wave field from typed keys */
+  const ripF = (x, y, t) => {
+    let acc = 0;
+    for (const rk of ripples) {
+      const age = t - rk.t;
+      if (age < 0 || age > 4) continue;
+      const cx = rk.x * W;
+      const rad = age * 90;
+      const dx = x - cx;
+      const dist = Math.abs(dx);
+      if (Math.abs(dist - rad) < 30) {
+        acc += Math.cos((dist - rad) / 30 * Math.PI) * (1 - age / 4);
+      }
+    }
+    return acc * 0.06;
+  };
+
+  for (let ry = 0; ry < rows; ry++) {
+    let line = "";
+    const y = ry * cellH;
+    const t = now;
+    for (let cx2 = 0; cx2 < cols; cx2++) {
+      const x = cx2 * cellW;
+      /* far mountains (small, slow) */
+      const farY = terrainHeight(x + driftFar, hFar, W_FAR, 0.30);
+      /* near mountains (tall, fast) */
+      const nearY = terrainHeight(x + driftNear, hNear, W_NEAR, 0.55);
+      const ripple = ripF(x, y, t);
+      /* normalize to screen rows */
+      const farRow = farY * rows * 0.55;
+      const nearRow = rows - nearY * rows * 0.95;
+
+      let v;
+      if (y < farRow - 6) {
+        /* sky */
+        v = 0.02;
+        /* clouds */
+        const wx = ((x * 0.4 + now * 3) % (W * 2) + W * 2) % (W * 2);
+        if (wx > 0 && wx < W && Math.abs(Math.sin(x * 0.006 + now * 0.05)) > 0.8) v = 0.3;
+      } else if (y < nearRow) {
+        /* between far ridge and near ridge: far slope */
+        const t2 = (y - (farRow - 6)) / Math.max(1, nearRow - (farRow - 6));
+        v = 0.25 + t2 * 0.55;
+      } else {
+        /* near mountains / foreground */
+        v = 0.45 + 0.55 * Math.min(1, (y - nearRow) / (rows * 0.3)) + ripple;
+      }
+      line += charFor(Math.max(0, Math.min(1, v)));
+    }
+    ctx.fillText(line, 0, ry * cellH * dpr);
+  }
+
+  /* shooting star */
+  const starInterval = 8;
+  const sc = now % starInterval;
+  if (sc < 1.6) {
+    const stx = (sc / 1.6) * W + 40;
+    const sty = (sc / 1.6) * H * 0.7 + 20;
+    ctx.fillStyle = pal.fg;
+    ctx.fillText("*", stx * dpr, sty * dpr);
+    ctx.globalAlpha = 0.6;
+    ctx.fillText("*", (stx - 14) * dpr, (sty - 10) * dpr);
+    ctx.globalAlpha = 0.3;
+    ctx.fillText("*", (stx - 26) * dpr, (sty - 18) * dpr);
+    ctx.globalAlpha = 1;
+  }
+
+  /* status clock */
+  const d = new Date();
+  tTime.textContent = d.toTimeString().slice(0, 8);
+  tSeed.textContent = String(seed).padStart(4, "0");
+}
+
+function frame(){
+  render();
+  requestAnimationFrame(frame);
+}
+refreshStatus();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>089 — Slime Mold</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#050505;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  canvas#c{position:fixed;inset:0;display:block;cursor:crosshair}
+  .hud{position:fixed;left:18px;top:14px;z-index:5;pointer-events:none}
+  .hud h1{font-size:14px;letter-spacing:.34em;color:#f2c94c;font-weight:600}
+  .hud p{font-size:9px;letter-spacing:.24em;color:rgba(242,201,76,.5);margin-top:5px}
+  .bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:5;display:flex;gap:10px;align-items:center;padding:10px 16px;border-radius:16px;background:rgba(20,16,6,.6);border:1px solid rgba(242,201,76,.22);backdrop-filter:blur(8px);flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 32px)}
+  .bar button{font:inherit;font-size:10px;letter-spacing:.18em;color:#f2c94c;background:transparent;border:1px solid rgba(242,201,76,.4);border-radius:999px;padding:8px 14px;cursor:pointer;transition:transform .25s cubic-bezier(.2,1.8,.4,1),background .25s,border-color .25s}
+  .bar button:hover{background:rgba(242,201,76,.14);border-color:#f2c94c;transform:translateY(-1px)}
+  .bar button:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(242,201,76,.45)}
+  .bar .lb{font-size:9px;letter-spacing:.22em;color:rgba(242,201,76,.55)}
+  .bar input[type=range]{width:96px;accent-color:#f2c94c;cursor:pointer}
+  .bar .rl{font-size:10px;color:#f2c94c;min-width:30px;text-align:right}
+  .hint{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:5;font-size:9px;letter-spacing:.26em;color:rgba(242,201,76,.45);text-align:center;pointer-events:none;white-space:nowrap}
+  @media(max-width:560px){.bar{gap:7px;padding:9px 10px}.bar input[type=range]{width:72px}.hint{font-size:8px}}
+  noscript{position:fixed;inset:auto 0 48px 0;text-align:center;color:#f2c94c;font-size:11px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud"><h1>SLIME MOLD</h1><p>089 · emergent network · click to lay food</p></div>
+<div class="hint">click anywhere to drop a food source</div>
+<div class="bar" role="toolbar" aria-label="controls">
+  <span class="lb">AGENTS</span><input id="a" type="range" min="100" max="2500" value="1400"><span class="rl" id="av">1400</span>
+  <span class="lb">FOOD</span><input id="f" type="range" min="0" max="40" value="9"><span class="rl" id="fv">9</span>
+  <span class="lb">TRAIL</span><input id="d" type="range" min="0" max="100" value="45"><span class="rl" id="dv">45</span>
+  <button id="reset">RESET</button>
+  <button id="save">SAVE PNG</button>
+</div>
+<noscript>Enable JavaScript to grow the network.</noscript>
+<script>
+"use strict";
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+const oc=document.createElement('canvas');const ox=oc.getContext('2d',{willReadFrequently:true});
+let W=0,H=0,DPR=1;
+let gw=0,gh=0,cell=0;
+let trail=null,trail2=null,img=null,imgData=null;
+const CELL=3.2;
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';cx.setTransform(DPR,0,0,DPR,0,0);
+  gw=Math.max(64,Math.floor(W/CELL));gh=Math.max(64,Math.floor(H/CELL));
+  cell=W/gw;
+  trail=new Float32Array(gw*gh);
+  trail2=new Float32Array(gw*gh);
+  oc.width=gw;oc.height=gh;
+  img=ox.createImageData(gw,gh);
+  imgData=img.data;
+  buildLUT();
+  resetAgents();
+}
+addEventListener('resize',resize);
+
+/* color LUT for trail value -> gold */
+let LUT=null;
+function buildLUT(){
+  LUT=new Uint8ClampedArray(1024); /* 256 * rgba */
+  const base=[5,5,5],deep=[160,120,20],gold=[242,201,76],hot=[255,240,170];
+  for(let i=0;i<256;i++){
+    const v=i/255;
+    const a=v<0.06?v/0.06:1;                     /* fade in faint trails */
+    let r,g,b,l;
+    if(v<0.42){const t=v/0.42;r=mix(base[0],deep[0],t);g=mix(base[1],deep[1],t);b=mix(base[2],deep[2],t);}
+    else if(v<0.8){const t=(v-0.42)/0.38;r=mix(deep[0],gold[0],t);g=mix(deep[1],gold[1],t);b=mix(deep[2],gold[2],t);}
+    else{const t=(v-0.8)/0.2;r=mix(gold[0],hot[0],t);g=mix(gold[1],hot[1],t);b=mix(gold[2],hot[2],t);}
+    /* luminous edge: bright rim at medium intensities via soft boost */
+    const edge=Math.max(0,1-Math.abs(v-0.34)/0.22)*40;
+    const k=255*a;
+    LUT[i*4]=r+edge;LUT[i*4+1]=g+edge*0.8;LUT[i*4+2]=b;LUT[i*4+3]=k;
+  }
+}
+function mix(a,b,t){return Math.round(a+(b-a)*t);}
+
+/* agents */
+let agents=[];
+let food=[];
+function resetAgents(){
+  agents=[];
+  const n=+$('a').value;
+  for(let i=0;i<n;i++)agents.push({x:Math.random()*gw,y:Math.random()*gh,a:Math.random()*Math.PI*2,v:0.7+Math.random()*0.7});
+  ensureFood();
+}
+function resetPrefs(){
+  trail.fill(0);trail2.fill(0);food.length=0;
+  resetAgents();
+}
+function ensureFood(){
+  const want=+$('f').value;
+  /* count auto-spawned food (manual clicks persist regardless of slider) */
+  let auto=0;
+  for(const fd of food)if(!fd.manual)auto++;
+  while(auto<want){
+    food.push({x:8+Math.random()*(gw-16),y:8+Math.random()*(gh-16),r:3+Math.random()*3,am:70+Math.random()*60,p:Math.random()*7,manual:false});
+    auto++;
+  }
+  /* trim autos down if the slider was lowered */
+  for(let i=food.length-1;i>=0&&auto>want;i--){
+    if(!food[i].manual){food.splice(i,1);auto--;}
+  }
+  if(food.length>48)food.length=48;
+}
+/* sensor sampling: bilinear */
+function sample(px,py){
+  px=Math.max(1,Math.min(gw-2,px));py=Math.max(1,Math.min(gh-2,py));
+  const x0=Math.floor(px),y0=Math.floor(py);
+  const fx=px-x0,fy=py-y0;
+  const i=y0*gw+x0;
+  const v00=trail[i],v10=trail[i+1],v01=trail[i+gw],v11=trail[i+gw+1];
+  return v00*(1-fx)*(1-fy)+v10*fx*(1-fy)+v01*(1-fx)*fy+v11*fx*fy;
+}
+function stepAgents(){
+  const n=agents.length;
+  const rotSpeed=2.1,sStep=5.0; /* sensor distance in cells */
+  for(let k=0;k<n;k++){
+    const ag=agents[k];
+    const a0=ag.a-0.26,a1=ag.a,a2=ag.a+0.26;
+    const rnd=Math.random()*0.06;
+    const f0r=sample(ag.x+Math.cos(a0)*sStep,ag.y+Math.sin(a0)*sStep)+rnd;
+    const f1r=sample(ag.x+Math.cos(a1)*sStep,ag.y+Math.sin(a1)*sStep)+rnd*0.8;
+    const f2r=sample(ag.x+Math.cos(a2)*sStep,ag.y+Math.sin(a2)*sStep)+rnd;
+    if(f1r>f0r&&f1r>f2r){ag.a+= (Math.random()-0.5)*0.13;}
+    else if(f0r>f2r){ag.a-=rotSpeed*0.012;}
+    else if(f2r>f0r){ag.a+=rotSpeed*0.012;}
+    ag.a+=(Math.random()-0.5)*0.15;
+    ag.x+=Math.cos(ag.a)*ag.v;
+    ag.y+=Math.sin(ag.a)*ag.v;
+    if(ag.x<=1||ag.x>=gw-1||ag.y<=1||ag.y>=gh-1){ag.a+=Math.PI+(Math.random()-0.6);ag.x=Math.max(1,Math.min(gw-1,ag.x));ag.y=Math.max(1,Math.min(gh-1,ag.y));}
+    /* deposit */
+    const xi=ag.x|0,yi=ag.y|0,idx=yi*gw+xi;
+    const v=trail[idx];
+    if(v<1)trail[idx]=Math.min(1,v+0.30);
+    /* eat food */
+    for(let fi=food.length-1;fi>=0;fi--){
+      const fd=food[fi];
+      if(Math.abs(ag.x-fd.x)<fd.r&&Math.abs(ag.y-fd.y)<fd.r){
+        fd.am--;
+        if(fd.am<=0){
+          const ri=8+Math.random()*(gw-16),rj=8+Math.random()*(gh-16);
+          fd.x=ri;fd.y=rj;fd.am=70+Math.random()*60;fd.r=3+Math.random()*3;fd.p=Math.random()*7;
+        }
+        trail[idx]=1;
+        break;
+      }
+    }
+  }
+  /* diffusion + decay */
+  const dk=+$('d').value/100; /* trail longevity slider */
+  const fw=0.10;
+  const ev=0.992+dk*0.0055;
+  const a=trail,b=trail2;
+  for(let y=1;y<gh-1;y++){
+    const r0=y*gw,r1=(y-1)*gw,r2=(y+1)*gw;
+    for(let x=1;x<gw-1;x++){
+      const i=r0+x;
+      const lap=(a[r1+x-1]+a[r1+x]+a[r1+x+1]+a[r0+x-1]+a[r0+x+1]+a[r2+x-1]+a[r2+x]+a[r2+x+1])*0.125-a[i];
+      const nxt=a[i]+lap*fw;
+      b[i]=nxt*ev;
+    }
+  }
+  /* decay edges */
+  for(let x=0;x<gw;x++){b[x]=a[x]*ev;b[(gh-1)*gw+x]=a[(gh-1)*gw+x]*ev;}
+  for(let y=0;y<gh;y++){b[y*gw]=a[y*gw]*ev;b[y*gw+gw-1]=a[y*gw+gw-1]*ev;}
+  trail.set(b);
+  const R=trail;trail=b;trail2=R;
+}
+function renderTrails(){
+  const d=imgData,L=LUT,N=gw*gh,t=trail;
+  for(let i=0;i<N;i++){
+    const v=t[i];const iv=(v*255)|0;const o4=i*4;
+    d[o4]=L[iv*4];d[o4+1]=L[iv*4+1];d[o4+2]=L[iv*4+2];d[o4+3]=255;
+  }
+  ox.putImageData(img,0,0);
+}
+function drawScene(t){
+  cx.fillStyle='#050505';cx.fillRect(0,0,W,H);
+  cx.imageSmoothingEnabled=true;
+  cx.globalAlpha=1;cx.drawImage(oc,0,0,W,H);
+  /* food dots */
+  for(const fd of food){
+    const px=fd.x*cell,py=fd.y*cell;
+    const pulse=0.55+0.45*Math.sin(t*2.2+fd.p);
+    const g=cx.createRadialGradient(px,py,0,px,py,9+4*pulse);
+    g.addColorStop(0,'rgba(255,196,80,'+(0.85*pulse)+')');
+    g.addColorStop(0.5,'rgba(242,150,40,'+(0.5*pulse)+')');
+    g.addColorStop(1,'rgba(242,150,40,0)');
+    cx.fillStyle=g;cx.beginPath();cx.arc(px,py,9+4*pulse,0,7);cx.fill();
+    cx.fillStyle='rgba(255,236,190,.95)';cx.beginPath();cx.arc(px,py,fd.r*0.5*cell*0.4,0,7);cx.fill();
+  }
+  /* agents barely visible */
+  cx.fillStyle='rgba(255,250,235,.32)';
+  const step=Math.max(1,Math.floor(agents.length/900));
+  for(let k=0;k<agents.length;k+=step){
+    const ag=agents[k];
+    cx.fillRect(ag.x*cell-0.5,ag.y*cell-0.5,1.2,1.2);
+  }
+  /* living shimmer: subtle pulsing gold wash over strong veins */
+  let e=0,cnt=0;
+  for(let k=0;k<trail.length;k+=997){e+=trail[k];cnt++;}
+  const energy=e/cnt;
+  if(energy>0.05){
+    const pulse=0.5+0.5*Math.sin(t*1.3);
+    const g2=cx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.15,W/2,H/2,Math.max(W,H)*0.6);
+    g2.addColorStop(0,'rgba(255,215,120,'+(0.05*pulse*Math.min(1,energy*3))+')');
+    g2.addColorStop(1,'rgba(255,215,120,0)');
+    cx.fillStyle=g2;cx.beginPath();cx.arc(W/2,H/2,Math.max(W,H)*0.6,0,7);cx.fill();
+  }
+}
+/* ---------------- */
+const $=id=>document.getElementById(id);
+let last=performance.now(),acc=0;
+function frame(t){
+  const dt=Math.min(0.05,(t-last)/1000);last=t;acc+=dt;
+  const STEPS=2;
+  for(let s=0;s<STEPS;s++)stepAgents();
+  ensureFood();
+  renderTrails();
+  drawScene(t/1000);
+  requestAnimationFrame(frame);
+}
+/* ui */
+$('a').addEventListener('input',e=>{const v=+e.target.value;$('av').textContent=v;/* grow/shrink agents */while(agents.length<v)agents.push({x:Math.random()*gw,y:Math.random()*gh,a:Math.random()*7,v:0.7+Math.random()*0.7});if(agents.length>v)agents.length=v;});
+$('f').addEventListener('input',e=>{$('fv').textContent=e.target.value;ensureFood();});
+$('d').addEventListener('input',e=>{$('dv').textContent=e.target.value;});
+$('reset').addEventListener('click',()=>{trail.fill(0);trail2.fill(0);food.length=0;resetAgents();});
+$('save').addEventListener('click',()=>{
+  const hi=document.createElement('canvas');hi.width=W;hi.height=H;
+  const hx=hi.getContext('2d');hx.fillStyle='#050505';hx.fillRect(0,0,W,H);
+  hx.drawImage(oc,0,0,W,H);
+  for(const fd of food){hx.fillStyle='#ffc450';hx.beginPath();hx.arc(fd.x*cell,fd.y*cell,4,0,7);hx.fill();}
+  try{
+    const a2=document.createElement('a');
+    a2.download='slime-mold-089.png';
+    a2.href=hi.toDataURL('image/png');
+    a2.click();
+  }catch(e){}
+});
+cv.addEventListener('pointerdown',e=>{
+  food.push({x:e.clientX/cell,y:e.clientY/cell,r:4,am:120,p:Math.random()*7,manual:true});
+  if(food.length>48)food.shift();
+});
+addEventListener('load',()=>{resize();last=performance.now();requestAnimationFrame(frame);});
+</script>
+</body>
+</html>

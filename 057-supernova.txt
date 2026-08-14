@@ -1,0 +1,5 @@
+TITLE: supernova — a cosmic fireworks laboratory for one finger
+PROMPT: Click anywhere and a star ignites, explodes, and shreds into a shockwave of light and hundreds of particles. Universe #05060d with an ambient starfield; explosion gradient from white core to gold, then crimson, then violet fade. Hold the button to charge: 1 second = triple-sized slow-motion ring, 2 seconds = finale of eight bursts. Double-click clears the sky. Screen micro-vibrates on the big ones.
+DESCRIPTION: A one-finger fireworks laboratory: every press reads as an actual detonation with charge ring, shockwave, and light trails, in an additive-rendered night. Tiny mono type keeps the stage clean so the explosion owns the viewport. For anyone who likes pressing buttons that make the world shake.
+TECHNIQUES: particle system with life/death pooling, radial shockwave rings, screen-shake via canvas filter flash, additive light trails on trail-decay fill, charge ring UI, double-click and hold duration detection
+INTERACTION: click launches a 1x star; hold 1s for a 3x slow-motion ring; hold 2s for a finale of 8 bursts; double-click clears the sky; window resize respawns the ambient field

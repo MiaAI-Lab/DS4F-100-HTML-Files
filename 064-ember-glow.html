@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>064 · Ember Glow</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-weight:300;
+    background:#0a0e14;color:#e8dcc8;cursor:crosshair;
+  }
+  #c{position:fixed;inset:0;display:block}
+  /* cinematic vignette */
+  .vig{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(120% 90% at 50% 62%, transparent 38%, rgba(2,3,6,.88) 100%);}
+
+  /* ambient flickering halo behind the fire */
+  .halo{position:fixed;left:50%;top:56%;transform:translate(-50%,-50%);
+    width:min(70vw,640px);height:min(46vh,420px);border-radius:50%;
+    background:radial-gradient(50% 50% at 50% 55%, rgba(255,150,50,.16), rgba(255,70,30,.05) 55%, transparent 75%);
+    filter:blur(14px);pointer-events:none;
+    animation:haloflick 0.42s steps(2,end) infinite;}
+  @keyframes haloflick{0%,100%{opacity:1;transform:translate(-50%,-50%) scale(1)}50%{opacity:.82;transform:translate(-50%,-50%) scale(1.07)}}
+
+  /* ---- the fire ----
+     three stacked flame layers + white core, clipped into flame silhouettes */
+  .fire{position:fixed;left:50%;top:60%;transform:translate(-50%,-50%);width:min(46vw,420px);height:min(52vh,460px);
+    transition:transform .5s cubic-bezier(.34,1.2,.5,1);}
+  .flame{position:absolute;left:50%;bottom:6%;transform-origin:50% 100%;
+    border-radius:52% 48% 46% 44%/62% 58% 38% 34%;
+    filter:blur(2px);}
+  .flame.fl1{width:100%;height:92%;transform:translateX(-50%);background:
+      radial-gradient(58% 62% at 50% 78%, #ffca3a 0%, #ff8c1a 48%, rgba(230,57,70,.28) 78%, transparent 100%);
+    animation:flickA 0.31s steps(3,end) infinite;}
+  .flame.fl2{width:76%;height:74%;transform:translateX(-50%);background:
+      radial-gradient(56% 60% at 50% 80%, #ffd166 0%, #f78c2b 55%, rgba(200,40,50,.3) 100%);
+    animation:flickB 0.27s steps(3,end) infinite;}
+  .flame.fl3{width:48%;height:52%;transform:translateX(-50%);background:
+      radial-gradient(56% 62% at 50% 82%, #fff3d6 0%, #ffe08a 55%, rgba(255,190,80,.35) 100%);
+    animation:flickC 0.19s steps(2,end) infinite;}
+  @keyframes flickA{
+    0%{height:92%;transform:translateX(-50%) scale(1,.1) skewX(0deg)}
+    33%{height:98%;transform:translateX(calc(-50% + 3px)) scale(1.06,.112) skewX(-3deg)}
+    66%{height:88%;transform:translateX(calc(-50% - 4px)) scale(.96,.108) skewX(3deg)}
+    100%{height:94%;transform:translateX(-50%) scale(1.02,.11) skewX(-1deg)}}
+  @keyframes flickB{
+    0%{height:74%;transform:translateX(-50%) scale(1,.09)}
+    50%{height:80%;transform:translateX(calc(-50% - 5px)) scale(1.09,.105) skewX(4deg)}
+    100%{height:70%;transform:translateX(calc(-50% + 4px)) scale(.94,.095) skewX(-4deg)}}
+  @keyframes flickC{
+    0%{height:52%;transform:translateX(-50%) scale(1,.1)}
+    100%{height:58%;transform:translateX(calc(-50% + 2px)) scale(1.11,.112) skewX(2deg)}}
+
+  /* logs + coals */
+  .coals{position:fixed;left:50%;bottom:34%;transform:translateX(-50%);
+    width:min(70vw,560px);height:26px;border-radius:50%;
+    background:radial-gradient(50% 55% at 50% 50%, #7a1120 0%, #5a0d1a 55%, transparent 80%);
+    filter:blur(5px);pointer-events:none;animation:coalpulse 1.7s ease-in-out infinite;}
+  @keyframes coalpulse{0%,100%{opacity:.95}50%{opacity:.65}}
+  .log{position:fixed;left:50%;bottom:33%;height:22px;border-radius:50%;
+    background:linear-gradient(180deg,#4a3322,#2a1e14);
+    border-top:2px solid rgba(255,150,70,.14);box-shadow:0 4px 10px rgba(0,0,0,.6);}
+  .log.l1{width:min(38vw,300px);transform:translateX(-50%) rotate(-4deg);}
+  .log.l2{width:min(34vw,260px);transform:translateX(-50%) rotate(5deg);bottom:29%;}
+
+  /* bellows / smolder states */
+  body.bellows .flame{animation-duration:.12s,.1s,.08s;}
+  body.bellows .fire{transform:translate(-50%,-50%) scale(1.12)}
+  body.smolder .fl1{filter:blur(3px) brightness(.5)}
+  body.smolder .fl2{filter:blur(3px) brightness(.42)}
+  body.smolder .fl3{filter:blur(3px) brightness(.5)}
+  body.flinch .fire{animation:flinch .18s ease-out 1}
+  @keyframes flinch{0%{transform:translate(-50%,-50%) scale(.9)}
+    60%{transform:translate(-50%,-50%) scale(1.08)}100%{transform:translate(-50%,-50%) scale(1)}}
+
+  .caption{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);
+    font-size:clamp(10px,1.3vw,13px);letter-spacing:.32em;text-transform:uppercase;
+    color:#b7a98f;pointer-events:none;white-space:nowrap;text-shadow:0 2px 8px rgba(0,0,0,.9);}
+  .hint{position:fixed;right:clamp(14px,3vw,36px);top:clamp(14px,3vh,30px);
+    font-size:10px;letter-spacing:.16em;color:#5f5a50;text-align:right;line-height:2;pointer-events:none;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="halo"></div>
+<div class="vig"></div>
+<div class="coals"></div>
+<div class="log l1"></div>
+<div class="log l2"></div>
+<div class="fire" id="fire">
+  <div class="flame fl1"></div>
+  <div class="flame fl2"></div>
+  <div class="flame fl3"></div>
+</div>
+<div class="caption">EMBER GLOW&nbsp;·&nbsp;a fire at dusk</div>
+<div class="hint">click = poke (sparks)<br>hold = bellows<br>double-click = smolder</div>
+<script>
+(function(){
+  'use strict';
+  var canvas=document.getElementById('c');
+  var ctx=canvas.getContext('2d');
+  var W=0,H=0,DPR=1;
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth;H=window.innerHeight;
+    canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
+    canvas.style.width=W+'px';canvas.style.height=H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    locate();
+  }
+  var FIRE={x:0,y:0,w:0};
+  window.addEventListener('resize',resize);resize();
+  function locate(){
+    var f=document.getElementById('fire').getBoundingClientRect();
+    FIRE.x=f.left+f.width/2; FIRE.y=f.top+f.height*0.58; FIRE.w=f.width*0.62;
+  }
+
+  /* ---------- ember particles ---------- */
+  var embers=[],MAX=520,emitAcc=0,time=0;
+  var dimLevel=1;              // smolder reduces emission/brightness
+  var bellows=0;               // surge multiplier while holding
+
+  function pushEmber(burst,px,py,n){
+    for(var i=0;i<n;i++){
+      var a=Math.random()*Math.PI*2;
+      var sp=burst? (Math.random()*260+60):(Math.random()*46+24);
+      embers.push({
+        x:px+(Math.random()-0.5)*FIRE.w*0.7,
+        y:py-(Math.random()-0.2)*40,
+        vx:Math.cos(a)*sp* (burst?1:0.35),
+        vy:burst? -Math.sin(a)*sp : -(Math.random()*30+14),
+        age:0,life: burst? (1.2+Math.random()*2.2):(3.2+Math.random()*3.5),
+        size: burst? (2+Math.random()*3):(1.5+Math.random()*2.6),
+        g:(Math.random()*3+1)
+      });
+      if(embers.length>MAX){embers.shift();}
+    }
+  }
+
+  function step(dt){
+    for(var i=embers.length-1;i>=0;i--){
+      var p=embers[i];
+      p.age+=dt;
+      if(p.age>p.life||p.y<-30) {embers.splice(i,1);continue;}
+      p.vy+=p.g*60*dt;
+      p.vx+=Math.sin(p.age*3+p.size*7)*14*dt + Math.sin(p.age*1.7)*22*dt; // lateral swirl
+      p.vx*=Math.exp(-dt*0.6);
+      p.x+=p.vx*dt;p.y+=p.vy*dt;
+    }
+  }
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    ctx.globalCompositeOperation='lighter';
+    for(var i=0;i<embers.length;i++){
+      var p=embers[i];
+      var t=p.age/p.life;
+      // cool from gold -> red -> nothing, brighter when bellows
+      var hue=44-44*t;                 // 44 (gold) -> 0 (red)
+      var sat=92, lit=58*(1-t*0.35)*dimLevel*(1+bellows*0.7);
+      var alpha=Math.pow(1-t,1.8)*0.85;
+      var col='hsla('+hue+','+sat+'%,'+lit+'%,'+alpha+')';
+      var sz=p.size*(0.7+t*2.4);
+      ctx.fillStyle=col;
+      ctx.beginPath();ctx.arc(p.x,p.y,sz*2.2,0,6.2832);ctx.fill();
+    }
+    ctx.globalCompositeOperation='source-over';
+  }
+
+  /* ---------- loop ---------- */
+  var last=0;
+  function frame(ts){
+    var dt=Math.min(1/30,(ts-last)/1000||0.016);
+    last=ts;time+=dt;
+    // continuous emission from the fire throat
+    emitAcc+=dt*(26+bellows*60)*dimLevel;
+    var per=1;
+    while(emitAcc>per){pushEmber(false,0,0,1);emitAcc-=per;}
+    // rising sparks while bellows blow
+    if(bellows>0&&Math.random()<0.5) pushEmber(true,0,0,1);
+    step(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* ---------- interaction ---------- */
+  var holdTimer=null,downAt=0,downY=0,downX=0,moved=0;
+  var body=document.body;
+  canvas.addEventListener('pointerdown',function(e){
+    downAt=performance.now();downX=e.clientX;downY=e.clientY;moved=0;
+    body.classList.add('bellows');
+    startPoke=setTimeout(function(){  // interpret as poke after short press
+      if(moved<14){
+        poke(downX,downY);
+      }
+    },120);
+  });
+  var startPoke=null;
+  canvas.addEventListener('pointermove',function(e){
+    moved+=Math.abs(e.movementX)+Math.abs(e.movementY);
+    bellows=Math.min(1,bellows+0.15);
+  });
+  canvas.addEventListener('pointerup',function(){
+    clearTimeout(startPoke);
+    body.classList.remove('bellows');
+    bellows=0;
+    if(performance.now()-downAt<260&&moved<14){poke(downX,downY);}
+  });
+  function poke(x,y){
+    body.classList.remove('flinch');void body.offsetWidth;body.classList.add('flinch');
+    setTimeout(function(){body.classList.remove('flinch');},200);
+    pushEmber(true,x,y,26+Math.floor(Math.random()*18));
+    // mini fireball at flame mouth
+    pushEmber(true,FIRE.x+(Math.random()*40-20),FIRE.y,10);
+  }
+  // double click = smolder
+  var lastClick=0;
+  canvas.addEventListener('pointerdown',function(e){
+    var now=performance.now();
+    if(now-lastClick<360){
+      body.classList.toggle('smolder');
+      dimLevel=dimLevel===1?0.42:1;
+      clearTimeout(startPoke);
+    }
+    lastClick=now;
+  });
+  // keep bellows while held even if still
+  setInterval(function(){
+    if(document.body.classList.contains('bellows')){bellows=Math.min(1,bellows+0.04);}
+  },120);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>060 · stained glass — rose window with a movable sun</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#2a1708;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  body{background:radial-gradient(circle at 50% 40%,#3a2310,#1e1207 75%)}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  svg{width:min(92vw,92dvh);height:auto;touch-action:none;overflow:visible}
+  #cap{position:fixed;left:24px;bottom:18px;z-index:3;font-size:12px;letter-spacing:.2em;color:#c9a87e;text-shadow:0 1px 4px rgba(0,0,0,.8);pointer-events:none}
+  #cap b{color:#fff;font-weight:400}
+  #cap .k{color:#937657}
+  #hint{position:fixed;right:24px;bottom:18px;z-index:3;text-align:right;font-size:11px;letter-spacing:.1em;line-height:1.9;color:#937657;text-shadow:0 1px 4px rgba(0,0,0,.8);pointer-events:none}
+  #hint i{font-style:normal;color:#d7bc92}
+  #hint b{color:#ffdca8;font-weight:400}
+  .mote{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff7e0;opacity:0;box-shadow:0 0 6px 1px rgba(255,240,200,.9)}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <svg id="rose" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid meet" aria-label="rose window stained glass">
+    <defs>
+      <linearGradient id="beamGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#fff3c4" stop-opacity=".5"/>
+        <stop offset="100%" stop-color="#fff3c4" stop-opacity=".14"/>
+      </linearGradient>
+    </defs>
+    <g id="window"></g>
+    <g id="beam"><polygon id="beamPoly" fill="url(#beamGrad)"></polygon></g>
+    <g id="sunG"></g>
+  </svg>
+</div>
+<div id="cap">STAINED&nbsp;GLASS — <b>drag the sun</b> · <b>click a pane</b> to keep it lit<br><span class="k">tab cycles morning / noon / dusk · double-click resets</span></div>
+<div id="hint"><b>SUN</b> movable — <i>it lights what it touches</i><br><span>permanent lit panes</span></div>
+<script>
+"use strict";
+const CX=400,CY=410,ROUT=300,RIN=90;
+const PETALS=[];
+const lit=new Set();
+let sun={x:720,y:60,r:26,tx:720,ty:60};
+const presets=[[720,60],[400,30],[560,780]];
+let presetIdx=0,sunAuto=true,last=performance.now();
+function petalPath(a0,a1,r0,r1){
+  const mid=(a0+a1)/2,tip=r1+16,dip=r1-4;
+  return ["M",CX+Math.cos(a0)*r0,CY+Math.sin(a0)*r0,
+    "C",CX+Math.cos(a0)*(r0+52),CY+Math.sin(a0)*(r0+52),
+        CX+Math.cos(mid+.26)*tip,CY+Math.sin(mid+.26)*tip,
+        CX+Math.cos(mid)*tip,CY+Math.sin(mid)*tip,
+    "C",CX+Math.cos(mid-.26)*tip,CY+Math.sin(mid-.26)*tip,
+        CX+Math.cos(a1)*(r0+52),CY+Math.sin(a1)*(r0+52),
+        CX+Math.cos(a1)*r0,CY+Math.sin(a1)*r0,
+    "C",CX+Math.cos(a1)*(r1-34),CY+Math.sin(a1)*(r1-34),
+        CX+Math.cos(mid)*dip*1.02,CY+Math.sin(mid)*dip*1.02,
+        CX+Math.cos(a0)*(r1-34),CY+Math.sin(a0)*(r1-34),
+    "L",CX+Math.cos(a0)*r0,CY+Math.sin(a0)*r0,"Z"].join(" ");
+}
+function buildWindow(){
+  const jewels=["#c33e4e","#3e5fc3","#41a06e","#9a5fc8","#d9a441"];
+  let s="",idx=0;
+  for(let ring=0;ring<2;ring++){
+    const r0=RIN+(ROUT-RIN)*ring/2,r1=RIN+(ROUT-RIN)*(ring+1.2)/2;
+    for(let i=0;i<12;i++){
+      idx++;
+      const base=i*Math.PI/6;
+      const a0=base+Math.PI/30,a1=base+Math.PI/6-Math.PI/30;
+      const off=(idx%4)*7;
+      s+='<path d="'+petalPath(a0,a1,r0,r1)+'" fill="'+jewels[idx%5]+'" stroke="#14100b" stroke-width="4" stroke-linejoin="round" data-idx="'+idx+'" class="pane"></path>';
+    }
+  }
+  for(let i=0;i<idx;i++){
+    const jx=i%5;
+  }
+  s+='<circle cx="'+CX+'" cy="'+CY+'" r="78" fill="rgba(0,0,0,0)"></circle>';
+  for(let i=0;i<12;i++){const a=i*Math.PI/6;s+='<line x1="'+(CX+Math.cos(a)*70)+'" y1="'+(CY+Math.sin(a)*70)+'" x2="'+(CX+Math.cos(a)*90)+'" y2="'+(CY+Math.sin(a)*90)+'" stroke="#14100b" stroke-width="12"></line>';}
+  s+='<circle cx="'+CX+'" cy="'+CY+'" r="20" fill="#c9a87e"></circle>';
+  s+='<circle cx="'+CX+'" cy="'+CY+'" r="20" fill="none" stroke="#14100b" stroke-width="8"></circle>';
+  s+='<circle cx="'+CX+'" cy="'+CY+'" r="306" fill="none" stroke="#14100b" stroke-width="16"></circle>';
+  s+='<circle cx="'+CX+'" cy="'+CY+'" r="90" fill="none" stroke="#14100b" stroke-width="5"></circle>';
+  s+='<circle cx="'+CX+'" cy="'+CY+'" r="'+(ROUT*0.55)+'" fill="none" stroke="#14100b" stroke-width="5"></circle>';
+  s+='<g id="rays" fill="none" stroke="#fff3c4" stroke-width="3" opacity="0"></g>';
+  document.getElementById("window").innerHTML=s;
+  document.querySelectorAll("#window .pane").forEach((p,i)=>{
+    const idx=+(p.getAttribute("data-idx"));
+    p.addEventListener("click",()=>{lit.add(idx);});
+    PETALS.push({el:p,idx,bright:0});
+  });
+}
+function updateBeam(){
+  const b=document.getElementById("beamPoly");
+  const d=Math.hypot(sun.x-CX,sun.y-CY)||1e-6;
+  const a=Math.acos(Math.min(1,ROUT*0.98/d));
+  const base=Math.atan2(sun.y-CY,sun.x-CX);
+  const p1={x:CX+Math.cos(base+a)*ROUT*.98,y:CY+Math.sin(base+a)*ROUT*.98};
+  const p2={x:CX+Math.cos(base-a)*ROUT*.98,y:CY+Math.sin(base-a)*ROUT*.98};
+  const f1={x:sun.x+(p1.x-sun.x)*4.2,y:sun.y+(p1.y-sun.y)*4.2};
+  const f2={x:sun.x+(p2.x-sun.x)*4.2,y:sun.y+(p2.y-sun.y)*4.2};
+  b.setAttribute("points",[p1.x,p1.y,f1.x,f1.y,sun.x,sun.y,f2.x,f2.y,p2.x,p2.y].join(","));
+  return [p1,p2];
+}
+function makeSun(){
+  let s='<g id="sunAnchor" style="cursor:move">';
+  for(let i=0;i<12;i+=2){const a=i*Math.PI/6;s+='<line x1="'+Math.cos(a)*18+'" y1="'+Math.sin(a)*18+'" x2="'+Math.cos(a)*70+'" y2="'+Math.sin(a)*70+'" stroke="#fff3c4" stroke-width="3" opacity=".4"></line>';}
+  s+='<circle r="26" fill="#ffefb0" stroke="#f5cf7f" stroke-width="3"></circle>';
+  s+='<circle r="40" fill="none" stroke="rgba(255,239,176,.55)" stroke-width="2"></circle>';
+  s+='</g>';
+  document.getElementById("sunG").innerHTML=s;
+  const anchor=document.getElementById("sunAnchor");
+  anchor.setAttribute("transform","translate("+sun.x+","+sun.y+")");
+  anchor.addEventListener("pointerdown",e=>{
+    sunAuto=false;
+    const move=ev=>{const rect=document.getElementById("rose").getBoundingClientRect();const sc=800/rect.width;sun.tx=Math.max(30,Math.min(770,(ev.clientX-rect.left)*sc));sun.ty=Math.max(30,Math.min(770,(ev.clientY-rect.top)*sc));};
+    const up=()=>{window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",up);};
+    window.addEventListener("pointermove",move);window.addEventListener("pointerup",up);
+  });
+}
+function frame(now){
+  const dt=Math.min((now-last)/16.7,3);last=now;
+  if(sunAuto){
+    const t=now/1000;
+    sun.tx=620+Math.cos(t*.16)*240;sun.ty=150+Math.sin(t*.21)*260;
+    sun.tx=Math.max(30,Math.min(770,sun.tx));sun.ty=Math.max(30,Math.min(770,sun.ty));
+  }
+  sun.x+=(sun.tx-sun.x)*.05;sun.y+=(sun.ty-sun.y)*.05;
+  const beam=updateBeam();
+  document.getElementById("sunAnchor").setAttribute("transform","translate("+sun.x+","+sun.y+")");
+  for(const p of PETALS){
+    const bb=typeof p.el.getBBox==="function"?p.el.getBBox():null;
+    if(!bb||bb.width+bb.height===0)continue;
+    const pt={x:bb.x+bb.width/2,y:bb.y+bb.height/2};
+    const pd=pointLineDist(pt,beam[0],beam[1]);
+    const target=Math.max(0,1-pd/170);
+    const want=Math.max(target*(.35+.65*target),lit.has(p.idx)?1:0);
+    p.bright+=(want-p.bright)*.06;
+    p.el.setAttribute("style","filter:brightness("+(.4+p.bright*.9)+") saturate("+(.8+p.bright*.5)+")");
+  }
+  requestAnimationFrame(frame);
+}
+function pointLineDist(pt,a,b){const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1e-6;return Math.abs(dy*pt.x-dx*pt.y+b.x*a.y-b.y*a.x)/l;}
+function cyclePreset(){presetIdx=(presetIdx+1)%3;sunAuto=false;sun.tx=presets[presetIdx][0];sun.ty=presets[presetIdx][1];}
+function makeMotes(){
+  const n=16;
+  for(let i=0;i<n;i++){
+    const m=document.createElement("div");
+    m.className="mote";
+    m.style.cssText="left:"+(16+Math.random()*68)+"%;top:"+(10+Math.random()*55)+"%;animation:mote "+(6+Math.random()*4)+"s ease-in-out "+(Math.random()*8)+"s infinite";
+    document.body.appendChild(m);
+  }
+  const st=document.createElement("style");
+  st.textContent="@keyframes mote{0%,100%{opacity:0;transform:translate(0,0) scale(1)}12%{opacity:.55}50%{opacity:.12;transform:translate(52px,-20px) scale(1.6)}88%{opacity:.45}";
+  document.head.appendChild(st);
+}
+window.addEventListener("keydown",e=>{if(e.key==="Tab"){e.preventDefault();cyclePreset();}});
+window.addEventListener("dblclick",()=>{lit.clear();});
+buildWindow();makeSun();makeMotes();requestAnimationFrame(frame);
+</script>
+</body>
+</html>

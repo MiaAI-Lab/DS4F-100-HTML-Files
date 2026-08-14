@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grain Halftone — Punk Gig Poster</title>
+<style>
+  :root{--paper:#f0ead6;--cyan:#00c2ff;--magenta:#ff2b9b;--ink:#111;
+        --halftone-size:min(52vw,560px);}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden}
+  body{
+    font-family:Impact,'Arial Black',system-ui,sans-serif;
+    background:var(--paper);color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+  }
+  #frame{position:fixed;inset:0;border:10px double rgba(17,17,17,.85);z-index:1}
+  @media (min-width:900px){#frame{border-width:14px}}
+  /* ---- halftone disc ---- */
+  #disc{position:fixed;left:50%;top:50%;width:var(--halftone-size);height:var(--halftone-size);
+    transform:translate(-50%,-50%);z-index:2;pointer-events:none}
+  @media (max-width:520px){#disc{width:86vw;height:86vw}}
+  /* ---- brutal type blocks ---- */
+  .block{position:fixed;z-index:5;font-size:clamp(2.2rem,9vw,7.5rem);line-height:.92;letter-spacing:-.02em;font-weight:900;
+    text-transform:uppercase;transition:transform .25s ease;user-select:none}
+  .outline{-webkit-text-stroke:3px var(--ink);color:transparent}
+  @supports not ((-webkit-text-stroke:1px black)){ .outline{color:var(--ink)} }
+  /* static mode — type becomes "stamped" rubber-stamp style */
+  body.static .block{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.12em;-webkit-text-stroke:0;color:var(--magenta);font-weight:700;mix-blend-mode:multiply}
+  body.static .tl,body.static .br{font-weight:700}
+  body.static #transferBtn{background:var(--magenta);color:var(--paper);border-color:var(--magenta);box-shadow:4px 4px 0 var(--ink)}
+  body.static .outline{-webkit-text-stroke:0px transparent}
+  .tl{top:5dvh;left:-2vw;transform:rotate(-3deg)}
+  .tl:hover{transform:rotate(-3deg) translate(2px,-2px)}
+  .br{bottom:6dvh;right:-3vw;transform:rotate(2deg);text-align:right}
+  .br:hover{transform:rotate(2deg) translate(-2px,2px)}
+  .mid{top:4dvh;right:3vw;font-size:clamp(.6rem,1.4vw,1rem);letter-spacing:.5em;writing-mode:none;transform:none;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .stamp{position:fixed;z-index:6;left:4dvw;top:6dvh;transform:rotate(-8deg);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:clamp(.7rem,1.6vw,1.1rem);letter-spacing:.2em;text-transform:uppercase;color:var(--cyan);
+    border:2px solid var(--cyan);padding:8px 12px;mix-blend-mode:multiply}
+  /* barcode strip */
+  #barcode{position:fixed;left:50%;bottom:10dvh;transform:translateX(-50%);z-index:5;height:44px;
+    background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 5px,var(--ink) 5px 6px,transparent 6px 9px,var(--ink) 9px 13px,transparent 13px 16px,var(--ink) 16px 17px,transparent 17px 21px);
+    width:min(70vw,520px);opacity:.9}
+  #barcode::after{content:"LIVE — 20.09 — DOORS 7PM";position:absolute;top:52px;left:0;width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9px;letter-spacing:.3em;text-transform:uppercase;text-align:center;color:rgba(17,17,17,.55)}
+  /* bottom ticker */
+  #ticker{position:fixed;left:0;right:0;bottom:0;z-index:3;background:var(--ink);color:var(--paper);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;letter-spacing:.34em;text-transform:uppercase;
+    padding:7px 0;overflow:hidden;white-space:nowrap}
+  #ticker span{display:inline-block;padding-left:100%;animation:tick 26s linear infinite}
+  @keyframes tick{0%{transform:translateX(0)}100%{transform:translateX(-100%)}}
+  /* ---- film grain overlay (tiled gradient steps, jitter) ---- */
+  #grain{
+    position:fixed;inset:0;z-index:40;pointer-events:none;opacity:.55;
+    background-image:
+      repeating-linear-gradient(0deg,rgba(20,20,20,.12) 0 1px,transparent 1px 3px),
+      repeating-linear-gradient(90deg,rgba(20,20,20,.08) 0 1px,transparent 1px 5px);
+    background-size:4px 4px,5px 5px;
+    mix-blend-mode:multiply;
+    animation:grainJitter .32s steps(2) infinite;
+  }
+  @keyframes grainJitter{
+    0%{transform:translate(0,0)}
+    25%{transform:translate(-1px,1px)}
+    50%{transform:translate(1px,-1px)}
+    75%{transform:translate(-1px,-1px)}
+    100%{transform:translate(0,0)}
+  }
+  /* bottom controls */
+  #controls{position:fixed;left:50%;bottom:calc(10dvh + 70px);transform:translateX(-50%);z-index:30;
+    display:flex;align-items:center;gap:16px;background:rgba(240,234,214,.85);border:1px solid var(--ink);
+    box-shadow:6px 6px 0 var(--ink);padding:10px 18px;border-radius:2px;
+  }
+  #controls label{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;letter-spacing:.2em;text-transform:uppercase}
+  #res{-webkit-appearance:none;appearance:none;width:160px;height:10px;border:2px solid var(--ink);background:var(--paper);cursor:pointer}
+  #res::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:26px;border-radius:50%;background:var(--magenta);border:3px solid var(--ink);cursor:grab}
+  #res::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--magenta);border:3px solid var(--ink)}
+  #transferTxt{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;letter-spacing:.16em;color:var(--ink)}
+  #transferBtn{border:2px solid var(--ink);background:var(--paper);color:var(--ink);padding:8px 14px;cursor:pointer;font-family:inherit;
+    font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:700;box-shadow:4px 4px 0 var(--ink);transition:all .15s cubic-bezier(.2,.8,.2,1.4)}
+  #transferBtn:hover{box-shadow:1px 1px 0 var(--ink);transform:translate(3px,3px)}
+  #transferBtn.on{background:var(--ink);color:var(--paper);box-shadow:none;transform:none}
+  @media (max-width:680px){
+    #controls{width:calc(100vw - 30px);justify-content:center;flex-wrap:wrap;gap:10px;bottom:calc(10dvh + 64px)}
+    #res{width:110px}
+    .mid{display:none}
+    .stamp{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="frame"></div>
+<canvas id="disc"></canvas>
+
+<div class="block tl outline">crush</div>
+<div class="block br">this<br>scene</div>
+<div class="block mid">SHOW 20 · NEW ORLEANS</div>
+
+<div class="stamp">transfer · do not bend</div>
+<div id="barcode"></div>
+
+<div id="ticker"><span>GRAIN HALFTONE 020 — PUNK — DISCHARGE — GIGPOSTER — SOLD AT THE DOOR — </span></div>
+
+<div id="controls">
+  <label for="res">Resolution</label>
+  <input id="res" type="range" min="0" max="100" value="14">
+  <span id="transferTxt">LIVE</span>
+  <button id="transferBtn">static</button>
+</div>
+<div id="grain"></div>
+<script>
+(function(){
+"use strict";
+var cv=document.getElementById('disc'),ctx=cv.getContext('2d');
+var W=0,H=0,DPR=1;
+function resize(){
+  DPR=window.devicePixelRatio||1;
+  var rect=cv.parentNode?cv.parentNode.getBoundingClientRect():{width:innerWidth,height:innerHeight};
+  /* use CSS size from var applied to #disc — measure actual box */
+  W=cv.offsetWidth;H=cv.offsetHeight;
+  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize',resize);
+resize();
+
+/* ---- duotone portrait as luminance map ---- */
+/* hand-rolled grayscale portrait via radial light + shading zones,
+   so the halftone has a real subject with form */
+function luminance(x,y,w,h){
+  var nx=(x/w-0.5)*2, ny=(y/h-0.6)*2.4;
+  var r=Math.sqrt(nx*nx+ny*ny);
+  /* head + shoulders form */
+  var head=Math.exp(-((nx*1.7)*(nx*1.7)+(ny*1.6)*(ny*1.6)))*1.2;
+  var chest=Math.exp(-((nx*1.3)*(nx*1.3)+((ny+0.55)*1.5)*((ny+0.55)*1.5)))*0.8*(ny>0?1:0);
+  var should=0.55*Math.exp(-((Math.abs(nx)-0.48)*6)*((Math.abs(nx)-0.48)*6))*Math.exp(-((ny+0.22)*5)*((ny+0.22)*5));
+  var pitch=0.22*Math.exp(-((ny+0.95)*8)*((ny+0.95)*8))*Math.exp(-(nx*nx*2));
+  /* cheek shading + center light */
+  var face=Math.exp(-((Math.abs(nx)-0.16)*9)*((Math.abs(nx)-0.16)*9))*Math.exp(-((ny+0.02)*6)*((ny+0.02)*6))*0.55;
+  var zone=0.35+0.65*(head+chest+should+pitch+face);
+  /* slightly blobby form noise */
+  var n=Math.sin(nx*40+Math.cos(ny*30))*0.03;
+  var value=zone+n;
+  if(value>1)value=1;if(value<0)value=0;
+  return value;
+}
+/* halftone render: solve "resolution" r 0..1 as dot pitch */
+var res=0.14;
+var resSlider=document.getElementById('res');
+resSlider.addEventListener('input',function(){res=resSlider.value/100;draw();});
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  if(W<2||H<2)return;
+  /* slider maps resolution: 0 = fine dots, ~0.85+ = dots merge into smooth duotone wash */
+  var step=2+res*46;
+  var merge=res>0.78; /* when merging, draw soft radial gradient per high-z cell */
+  var cols=Math.ceil(W/step),rows=Math.ceil(H/step);
+  if(merge){ /* smooth pass: cache luminance + blur via overlapping wide soft dots */
+    for(var gy=0;gy<rows;gy++){
+      for(var gx=0;gx<cols;gx++){
+        var x=(gx+0.5)*step+(Math.random()-0.5)*step*0.15, y=(gy+0.5)*step+(Math.random()-0.5)*step*0.15;
+        var lum=luminance(x,y,W,H);
+        var c=lum>0.5?0:1;
+        var alpha=Math.min(0.9,lum*1.5+0.1);
+        var rad=step*(0.85+lum*0.45);
+        ctx.beginPath();ctx.arc(x,y,Math.max(1,rad),0,Math.PI*2);
+        ctx.fillStyle=c===0?'rgba(0,194,255,'+alpha+')':'rgba(255,43,155,'+alpha+')';
+        ctx.fill();
+        /* extra pass doubles density for smoothness */
+        var x2=(gx+0.75)*step+(Math.random()-0.5)*step*0.15, y2=(gy+0.25)*step;
+        ctx.beginPath();ctx.arc(x2,y2,Math.max(1,rad*0.92),0,Math.PI*2);
+        ctx.fillStyle=luminance(x2,y2,W,H)>0.5?'rgba(0,194,255,'+(alpha)+')':'rgba(255,43,155,'+alpha+')';
+        ctx.fill();
+      }
+    }
+    return;
+  }
+  /* halftone dot pass — checkerboard duotone, radius pulled by luminance */
+  var cyTones=[255,255,255,255,255,255]; /* kept simple */
+  for(var gy=0;gy<rows;gy++){
+    for(var gx=0;gx<cols;gx++){
+      var x=(gx+0.5)*step,y=(gy+0.5)*step;
+      var lum=luminance(x,y,W,H);
+      if(lum<0.03)continue;
+      var band=lum*6|0;
+      /* alternate color on a coarse 2x2 checker, bias by intensity */
+      var magenta=(((gx>>1)+(gy>>1))%2===0)?(band<3):(band>=3);
+      var rad=Math.min(step*0.62, lum*step*0.62);
+      ctx.beginPath();ctx.arc(x,y,Math.max(0.4,rad),0,Math.PI*2);
+      ctx.fillStyle=magenta?'rgba(255,43,155,0.92)':'rgba(0,194,255,0.92)';
+      ctx.fill();
+    }
+  }
+}
+function smoothPassEnabled(){}
+draw();
+/* static transfer effect */
+var transferBtn=document.getElementById('transferBtn'),transferTxt=document.getElementById('transferTxt');
+document.body.static=false;
+transferBtn.addEventListener('click',function(){
+  document.body.classList.toggle('static');
+  var on=document.body.classList.contains('static');
+  transferTxt.textContent=on?'HOLD':'LIVE';
+  transferTxt.style.color=on?'var(--magenta)':'var(--ink)';
+});
+})();
+</script>
+</body>
+</html>

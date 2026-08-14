@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warp Drive — 055</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#04060f}
+  body{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#ffb454}
+  canvas.view{position:fixed;inset:0;width:100vw;height:100dvh;display:block;cursor:crosshair}
+  .hud{position:fixed;right:clamp(14px,3vw,30px);top:50%;transform:translateY(-50%);
+    display:flex;flex-direction:column;align-items:center;gap:18px;z-index:4}
+  .throttle{position:relative;width:min(9vw,44px);height:min(38vh,300px);
+    background:linear-gradient(180deg,#101828,#0c1220);border:1px solid rgba(255,180,84,.28);
+    border-radius:22px;box-shadow:0 6px 30px rgba(0,0,0,.6), inset 0 0 12px rgba(255,150,60,.08)}
+  .throttle input{position:absolute;inset:0;width:100%;height:100%;appearance:none;writing-mode:vertical-lr;
+    direction:rtl;-webkit-appearance:none;appearance:none;background:transparent;margin:0;padding:0;cursor:ns-resize;opacity:0}
+  .rail{position:absolute;left:50%;top:12%;bottom:12%;width:3px;transform:translateX(-50%);
+    background:rgba(255,180,84,.25);border-radius:2px}
+  .fill{position:absolute;left:50%;top:12%;bottom:auto;width:3px;transform:translateX(-50%);
+    background:linear-gradient(#7dd3fc,#a78bfa);border-radius:2px;transition:height .12s linear}
+  .knob{position:absolute;left:50%;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;
+    background:radial-gradient(circle at 32% 30%,#3a2c12,#1c1408);border:2px solid rgba(255,199,90,.8);
+    box-shadow:0 0 18px rgba(255,160,40,.35);transition:top .12s linear;cursor:ns-resize}
+  .knob::after{content:"";position:absolute;inset:6px;border-radius:50%;border:1px solid rgba(255,220,140,.28)}
+  .eg{font-size:clamp(10px,1.2vw,12px);letter-spacing:2.5px;color:#ffb454;text-shadow:0 0 8px rgba(255,150,50,.6)}
+  .eg:disabled{opacity:.35;cursor:not-allowed}
+  .eg:not(:disabled):hover{color:#ffd080;text-shadow:0 0 14px rgba(255,170,70,.9)}
+  .eg:not(:disabled):focus-visible{outline:1px dashed #ffb454;outline-offset:6px}
+  .coords{position:fixed;left:clamp(14px,3vw,30px);top:clamp(14px,3vw,30px);font-size:clamp(10px,1.1vw,12px);
+    letter-spacing:1.8px;color:#7dd3fc;line-height:1.7;text-shadow:0 0 8px rgba(125,211,252,.35);
+    pointer-events:none;z-index:4}
+  .cap{position:fixed;left:50%;transform:translateX(-50%);bottom:clamp(14px,3vw,26px);
+    width:max-content;max-width:92vw;text-align:center;font-size:clamp(9px,1.15vw,12px);letter-spacing:4px;
+    color:#ffb454;text-shadow:0 0 10px rgba(255,160,50,.4);user-select:none;pointer-events:none;white-space:nowrap}
+  .cap b{color:#fff}
+  .flash{position:fixed;inset:0;background:radial-gradient(60% 55% at 50% 50%,rgba(255,255,255,.9),rgba(125,211,252,.18) 70%,transparent);
+    opacity:0;pointer-events:none;z-index:3}
+  .flash.on{animation:flashout .9s ease-out forwards}
+  @keyframes flashout{0%{opacity:1}100%{opacity:0}}
+  .scan{position:fixed;inset:0;pointer-events:none;opacity:.10;z-index:2;
+    background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(160,200,255,.5) 3px 4px)}
+</style>
+</head>
+<body>
+  <canvas class="view" id="view"></canvas>
+  <div class="coords" id="coords">SECTOR AF-7<br>SYS AF-7<br>ORBIT 0</div>
+  <div class="hud">
+    <div class="throttle">
+      <div class="rail"></div>
+      <div class="fill" id="fill" style="bottom:auto;height:0%"></div>
+      <div class="knob" id="knob" style="top:50%"></div>
+      <input type="range" id="throttle" min="0" max="100" value="0" aria-label="warp throttle">
+    </div>
+    <button class="eg" id="engage" aria-label="engage warp">ENGAGE</button>
+    <button class="eg" id="jump" aria-label="small jump">JUMP</button>
+  </div>
+  <div class="cap">WARP DRIVE <b>·</b> <span id="state">STANDBY</span></div>
+  <div class="flash" id="flash"></div>
+  <div class="scan"></div>
+  <script>
+  (function(){
+    "use strict";
+    var cv=document.getElementById('view');
+    var ctx=cv.getContext('2d');
+    var throttleEl=document.getElementById('throttle');
+    var fillEl=document.getElementById('fill');
+    var knobEl=document.getElementById('knob');
+    var engageEl=document.getElementById('engage');
+    var jumpEl=document.getElementById('jump');
+    var coordsEl=document.getElementById('coords');
+    var stateEl=document.getElementById('state');
+    var flashEl=document.getElementById('flash');
+    var W,H,DPR;
+    function fit(){
+      W=window.innerWidth;H=window.innerHeight;
+      DPR=Math.min(window.devicePixelRatio||1,2);
+      var pw=Math.round(W*DPR),ph=Math.round(H*DPR);
+      if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
+      ctx.setTransform(DPR,0,0,DPR,0,0);
+      ctx.fillStyle='#04060f';ctx.fillRect(0,0,W,H);
+    }
+    window.addEventListener('resize',fit);
+
+    var CX=0.5, CY=0.55;
+    var stars=[];
+    function newStar(){
+      /* place in normalized polar space around center point of warp */
+      var ang=Math.random()*Math.PI*2;
+      var rad= Math.pow(Math.random(),0.7);
+      var r= rad*Math.min(W,H)*1.1;
+      return {ang:ang, r:r+0.001, sp: (0.4+Math.random()*0.9)*(rad<0.5?1:0.7),
+              tw:Math.random()*6.28, col: Math.random()<0.5?[125,211,252]:[167,139,250]};
+    }
+    function initStars(n){
+      stars.length=0;
+      for(var i=0;i<n;i++)stars.push(newStar());
+    }
+    initStars(400);
+
+    /* throttle state */
+    var target=0,speed=0;
+    var errorFlash=0;
+    throttleEl.addEventListener('input',function(){
+      target=+throttleEl.value/100;
+      errorFlash=0;
+    });
+    engageEl.addEventListener('click',function(){
+      target=1;
+      engageEl.disabled=true;
+      engageEl.textContent='WARPING…';
+      flashEl.classList.remove('on');void flashEl.offsetWidth;flashEl.classList.add('on');
+      setTimeout(function(){
+        target=0;
+        engageEl.disabled=false;
+        engageEl.textContent='ENGAGE';
+        stateEl.textContent='STANDBY';
+      },3200);
+    });
+    jumpEl.addEventListener('click',function(){jumpT=1;});
+    cv.addEventListener('click',function(){jumpT=0.6;});
+    var jumpT=0;
+
+    /* fake coordinates that drift with throttle */
+    var coordZ=0;
+
+    function frame(now){
+      var dt=Math.min(0.05,(now-(window.__t||now))/1000);window.__t=now;
+      /* throttle easing */
+      var tgt=target+(jumpT>0?1.0:0);
+      if(jumpT>0)jumpT-=dt;
+      speed+=(tgt-speed)*Math.min(1,dt*1.8);
+      speed=Math.max(0,Math.min(1.6,speed));
+
+      /* screen shake only at full throttle engage */
+      var shake=0;
+      if(speed>1.35)shake=(Math.random()-0.5)*2.2;
+      ctx.save();
+      ctx.translate(shake,shake*0.6);
+
+      /* fade = motion blur trail */
+      ctx.fillStyle='rgba(4,6,15,0.16)';
+      ctx.fillRect(0,0,W,H);
+      ctx.globalCompositeOperation='lighter';
+
+      var over=speed;
+      for(var i=0;i<stars.length;i++){
+        var s=stars[i];
+        var nr=s.r + s.sp*(14+over*520)*dt;
+        /* project along angle = stretch line */
+        var x1=CX*W + Math.cos(s.ang)*s.r;
+        var y1=CY*H + Math.sin(s.ang)*s.r;
+        var x2=CX*W + Math.cos(s.ang)*nr;
+        var y2=CY*H + Math.sin(s.ang)*nr;
+        var twinkle=0.65+0.35*Math.sin(now*2+s.tw);
+        var lum=over*1.2+0.4;
+        var lw=Math.max(0.7,Math.min(3,over*1.8+0.6));
+        ctx.strokeStyle='rgba('+s.col[0]+','+s.col[1]+','+s.col[2]+','+(lum*twinkle).toFixed(3)+')';
+        ctx.lineWidth=lw;
+        ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+        s.r=nr;
+        if(s.r>Math.max(W,H)*1.35){stars.splice(i,1);stars.push(newStar());i--;}
+      }
+      /* warp core glow */
+      var cg=ctx.createRadialGradient(CX*W,CY*H,0,CX*W,CY*H,180+speed*240);
+      cg.addColorStop(0,'rgba(255,255,255,'+(0.10+speed*0.22)+')');
+      cg.addColorStop(0.5,'rgba(125,211,252,'+(0.06+speed*0.16)+')');
+      cg.addColorStop(1,'rgba(125,211,252,0)');
+      ctx.fillStyle=cg;ctx.beginPath();ctx.arc(CX*W,CY*H,180+speed*240,0,Math.PI*2);ctx.fill();
+
+      ctx.restore();
+
+      /* HUD fill/knob */
+      fillEl.style.height=(speed/Math.max(1.6,1)*100)+'%';
+      fillEl.style.bottom='12%';
+      knobEl.style.top=(100-speed/1.6*100)+'%';
+
+      /* coords advance */
+      coordZ+=speed*18;
+      var sector=Math.floor(coordZ*0.9)%1000;
+      coordsEl.innerHTML='SECTOR AF-'+sector+'<br>SYSK-07<br>NAV LOCK';
+
+      if(speed>0.02&&stateEl.textContent!=='WARPING…'){
+        var pct=Math.round(speed/1.6*100);
+        stateEl.textContent=pct+'% PWR';
+      }
+      requestAnimationFrame(frame);
+    }
+    fit();requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>

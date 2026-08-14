@@ -1,0 +1,23 @@
+TITLE: Boids Flock — Murmuration
+PROMPT: A dusk valley at #231a33 with layered ridge silhouettes in #2e2b3f, and
+900 birds flocking across it with the three classic boid rules (cohesion,
+alignment, separation), tinted by speed: orange-ember #ff7849 at full speed,
+pale cream when slow. HUD counts birds, shows wind, and a hawk status. Click
+anywhere — a dark hawk dives to that point and the flock parts in ordered
+panic; when the hawk is gone the murmuration gathers. Sliders in a gear panel
+balance cohesion/alignment/separation plus global wind drift.
+DESCRIPTION: A living dusk — 900 triangle birds sweep the sky in a murmuration,
+rendered as flickering orange embers that pale when they slow and flare when
+they sprint. Beneath them a valley with three layered ridge silhouettes breathes
+in the same wind. Click and a dark hawk plunges from above; the whole flock
+splits apart in synchronized avoidance, then reassembles into its river shape.
+It is architecture of motion — endless, calming, precise. For the ocean and sky
+watcher, for fans of murmurations.
+TECHNIQUES: boids with spatial binning, torus wrap unwrap for true distances,
+speed→hue tinting, triangle bird with wing-shimmer oscillation, layered valley
+ridge drawing, additive-like hawk glow, per-frame field state, 3 weight sliders
++ wind.
+INTERACTION: click = release hawk diving to cursor (birds scatter); gear button
+or P toggles the control panel; sliders = cohesion/alignment/separation weights
+and wind; regen button repopulates; resize keeps flock inside frame; runs
+continuously.

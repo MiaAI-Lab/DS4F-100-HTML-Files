@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Travel Journal — a world tour in stamps</title>
+<style>
+  :root{
+    --cream:#f5efdc;
+    --paper:#efe6cd;
+    --ink:#1f1b16;
+    --seal:#a81f24;
+    --gold:#8a6d2f;
+    --line:#d8ccae;
+    --serif:Georgia,"Times New Roman",serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--cream);color:var(--ink);font-family:var(--serif);line-height:1.6}
+  .wrap{max-width:1100px;margin:0 auto;padding:0 22px}
+  section{padding:13vh 0 9vh;position:relative}
+  .reveal{opacity:0;transform:translateY(26px);transition:opacity .9s ease,transform .9s cubic-bezier(.22,.9,.3,1)}
+  .reveal.in{opacity:1;transform:none}
+  /* ---------- cover ---------- */
+  #cover{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative;background:
+    radial-gradient(120% 90% at 50% 0%, #faf5e6 0%, var(--cream) 55%, #eadfc2 100%)}
+  #cover::before{content:"";position:absolute;inset:18px;border:1px solid var(--line);border-radius:6px;pointer-events:none}
+  #cover::after{content:"";position:absolute;inset:26px;border:1px double rgba(31,27,22,0.25);pointer-events:none}
+  .kicker{font-family:var(--mono);font-size:12px;letter-spacing:6px;text-transform:uppercase;color:var(--gold);margin-bottom:22px}
+  #cover h1{font-weight:400;font-size:clamp(40px,8vw,88px);letter-spacing:4px;text-transform:uppercase;line-height:1.05;color:transparent;background:linear-gradient(180deg,#3a2f1e,#1f1b16 55%,#4a3d26);-webkit-background-clip:text;background-clip:text}
+  #cover .sub{font-style:italic;font-size:clamp(15px,2.4vw,20px);color:#6a5c3d;margin-top:14px}
+  .stamps{display:flex;gap:22px;justify-content:center;margin-top:36px;flex-wrap:wrap}
+  .stamp{font-family:var(--mono);font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--seal);border:2px solid rgba(168,31,36,0.55);border-radius:4px;padding:8px 12px;display:inline-flex;align-items:center;justify-content:center;text-align:center;line-height:1.4;box-shadow:inset 0 0 0 1px rgba(168,31,36,0.25);transform:rotate(var(--r,0deg)) scale(3);opacity:0;transition:transform .5s cubic-bezier(.34,1.8,.4,1),opacity .2s}
+  .stamp small{display:block;font-size:9px;letter-spacing:3px;color:rgba(168,31,36,0.75)}
+  .stamp.in{transform:rotate(var(--r,0deg)) scale(1);opacity:1}
+  .scrollcue{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:10px;letter-spacing:4px;color:var(--gold);animation:cue 2.2s ease-in-out infinite}
+  @keyframes cue{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,6px)}}
+  /* ---------- chapters ---------- */
+  .chapter{display:flex;align-items:center;gap:clamp(30px,6vw,80px);margin-bottom:6vh}
+  .chapter:nth-child(even){flex-direction:row-reverse}
+  .ch-text{flex:1}
+  .ch-text h2{font-weight:400;font-size:clamp(28px,4.5vw,44px);letter-spacing:1px;text-transform:uppercase}
+  .ch-text .where{font-family:var(--mono);font-size:11px;letter-spacing:5px;color:var(--gold);text-transform:uppercase;margin:10px 0}
+  .ch-text p{color:#4a4030;max-width:48ch}
+  .ch-text .stamp{margin-top:18px;display:inline-flex;transform:rotate(var(--r,0deg)) scale(2.4);opacity:0;transition:transform .45s cubic-bezier(.34,1.8,.4,1),opacity .15s}
+  .ch-text .stamp.in{transform:rotate(var(--r,0deg)) scale(1);opacity:1}
+  .postcard{width:clamp(220px,34vw,360px);aspect-ratio:3/4;border-radius:6px;box-shadow:0 24px 40px -18px rgba(80,60,20,0.55);position:relative;overflow:hidden;flex:none;perspective:900px;}
+  .postcard .face{position:absolute;inset:0;background:var(--tint);border-radius:6px;transition:transform .9s cubic-bezier(.2,.85,.3,1);transform:rotateY(-88deg);transform-origin:left center;will-change:transform}
+  .postcard.in .face{transform:rotateY(0deg)}
+  .face .mo{position:absolute;right:10px;bottom:8px;font-family:var(--mono);font-size:10px;letter-spacing:2px;color:rgba(31,27,22,0.55)}
+  .face .glyph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(90px,16vw,170px);font-family:var(--serif);color:rgba(31,27,22,0.16);user-select:none}
+  .face .no{position:absolute;top:10px;left:12px;font-family:var(--mono);font-size:11px;letter-spacing:2px}
+  .face .flutter{position:absolute;top:6px;right:8px;width:110px;opacity:0.22}
+  /* ---------- map ---------- */
+  #map{background:var(--paper)}
+  #map h2{font-weight:400;font-size:clamp(30px,5vw,52px);text-transform:uppercase;letter-spacing:2px;text-align:center;margin-bottom:6px}
+  #map .where{text-align:center;font-family:var(--mono);letter-spacing:5px;color:var(--gold);font-size:11px;text-transform:uppercase;margin-bottom:34px}
+  #mapbox{position:relative;border-radius:8px;overflow:hidden;box-shadow:0 30px 60px -30px rgba(80,60,20,0.6)}
+  #mapcanvas{display:block;width:100%;height:auto;aspect-ratio:16/9;background:linear-gradient(150deg,#efe4c8,#e6d7b2)}
+  .city{position:absolute;transform:translate(-50%,-50%)}
+  .city .dot{width:12px;height:12px;border-radius:50%;background:var(--seal);border:2px solid #fff;box-sizing:border-box;box-shadow:0 2px 6px rgba(120,20,20,0.5)}
+  .city label{position:absolute;left:50%;top:-30px;transform:translateX(-50%);font-family:var(--mono);font-size:10px;letter-spacing:2px;background:rgba(245,239,220,0.9);padding:2px 8px;border-radius:3px;color:var(--ink);white-space:nowrap;border:1px solid var(--line)}
+  .city .fact{position:absolute;left:50%;bottom:110%;transform:translateX(-50%) translateY(6px);width:210px;background:#1f1b16;color:var(--cream);font-family:var(--serif);font-size:12px;line-height:1.5;font-style:italic;padding:10px 13px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:5}
+  .city .fact::after{content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);border:6px solid transparent;border-top-color:#1f1b16}
+  .city:hover .fact,.city:focus-within .fact{opacity:1;transform:translateX(-50%) translateY(0)}
+  .city .dot{cursor:pointer;transition:transform .2s}
+  .city:hover .dot{transform:scale(1.6)}
+  /* ---------- visa ---------- */
+  #visa{text-align:center}
+  #visa h2{font-size:clamp(28px,5vw,46px);font-weight:400;letter-spacing:2px;text-transform:uppercase}
+  .visaform{width:min(560px,92%);margin:34px auto 0;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:clamp(24px,5vw,44px);position:relative;box-shadow:inset 0 0 60px rgba(138,109,47,0.16)}
+  .visaform .lbl{font-family:var(--mono);font-size:10px;letter-spacing:4px;color:var(--gold);text-transform:uppercase}
+  .visaform .fields{border:1.4px dashed var(--gold);border-radius:6px;padding:16px;margin:20px 0;font-family:var(--mono);font-size:12px;letter-spacing:1px;color:#4a4030}
+  .visaform .fields span{display:block;padding:7px 0;border-bottom:1px dotted var(--line)}
+  .visaform .fields span:last-child{border-bottom:none}
+  .presszone{display:inline-flex;flex-direction:column;align-items:center;gap:12px;margin-top:6px}
+  #pressArea{position:relative;width:120px;height:120px;border:2px dashed rgba(200,120,52,0.7);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:10px;letter-spacing:2px;color:var(--gold);text-transform:uppercase;cursor:pointer;user-select:none;transition:transform .2s;touch-action:none}
+  #pressArea:active{transform:scale(0.97)}
+  #pressRing{position:absolute;inset:-3px;transform:rotate(-90deg)}
+  #pressRing circle{fill:none;stroke:var(--seal);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:377;stroke-dashoffset:377;transition:stroke-dashoffset .1s linear}
+  #approval{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;opacity:0;transform:scale(1.6) rotate(-14deg);pointer-events:none}
+  #approval .seal{font-family:var(--mono);font-size:15px;letter-spacing:3px;color:var(--seal);border:3px double var(--seal);padding:8px 14px;border-radius:6px;text-transform:uppercase;background:rgba(245,239,220,0.85)}
+  #approval .sub{font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--seal)}
+  .visaform.approved #approval{opacity:1;transform:scale(1) rotate(-14deg);transition:transform .5s cubic-bezier(.34,1.8,.4,1),opacity .3s}
+  .visaform.approved #pressArea{pointer-events:none}
+  /* ---------- outro ---------- */
+  #outro{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  #outro h2{font-weight:400;font-size:clamp(30px,6vw,58px);letter-spacing:3px;text-transform:uppercase}
+  #outro .sigs{display:flex;gap:clamp(40px,12vw,160px);margin-top:44px;font-family:'Segoe Script','Bradley Hand','Comic Sans MS',cursive;font-size:26px;color:#4a4030}
+  #outro .sigs span{position:relative}
+  #outro .sigs span::after{content:attr(data-role);position:absolute;left:50%;top:100%;transform:translateX(-50%);font-family:var(--mono);font-size:9px;letter-spacing:3px;text-transform:uppercase;color:var(--gold);margin-top:4px}
+  footer{text-align:center;padding:30px 0 40px;font-family:var(--mono);font-size:10px;letter-spacing:3px;color:#8a7a55}
+  @media (max-width:680px){
+    .chapter{flex-direction:column !important}
+    .postcard{width:min(80vw,320px)}
+    .fact{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.001s !important;transition-duration:.001s !important}
+    .reveal,.stamp,.postcard .face{opacity:1;transform:none !important}
+  }
+</style>
+</head>
+<body>
+
+<header id="cover">
+  <div class="kicker">Est. 2024 &middot; Cert. No. DS-4F-0731</div>
+  <h1>Atlas of<br>Wandering</h1>
+  <div class="sub">four cities, one notebook, &amp; a stubborn belief<br>that every journey deserves a stamp</div>
+  <div class="stamps" id="coverStamps">
+    <span class="stamp" style="--r:-4deg">Arrival<small>Kyoto &middot; 03-11</small></span>
+    <span class="stamp" style="--r:2deg">Arrival<small>Marrakech &middot; 05-02</small></span>
+    <span class="stamp" style="--r:-1deg">Arrival<small>Lisbon &middot; 07-19</small></span>
+    <span class="stamp" style="--r:3deg">Arrival<small>Reykjavik &middot; 09-04</small></span>
+  </div>
+  <div class="scrollcue">scroll to travel &darr;</div>
+</header>
+
+<section class="chapter reveal" id="c1">
+  <div class="ch-text">
+    <div class="where">Chapter I &middot; the rain</div>
+    <h2>Kyoto</h2>
+    <p>We arrived under a low grey sky, the kind that makes green darker and temples quieter. Bamboo bent over the path in the Arashiyama grove, and somewhere a bell answered the rain with a bell of its own. I bought a stamp in a little shop that smelled of tatami and ink.</p>
+    <span class="stamp" style="--r:4deg">Visit <small>Kyoto &middot; 03-11</small></span>
+  </div>
+  <div class="postcard" style="--tint:linear-gradient(165deg,#e9efe0,#c6d4b8)">
+    <div class="face">
+      <div class="no">No. 001</div>
+      <div class="glyph">京</div>
+      <div class="mo">SAKURA DISTRICT, 07:41</div>
+    </div>
+  </div>
+</section>
+
+<section class="chapter reveal" id="c2">
+  <div class="ch-text">
+    <div class="where">Chapter II &middot; the maze</div>
+    <h2>Marrakech</h2>
+    <p>Every doorway led somewhere you could not find again. We followed the smell of saffron and tagine smoke through the souk until the sky appeared in squares above our heads. A man poured tea from a great height and never spilled a drop, which felt like a kind of philosophy.</p>
+    <span class="stamp" style="--r:-3deg">Visit <small>Marrakech &middot; 05-02</small></span>
+  </div>
+  <div class="postcard" style="--tint:linear-gradient(165deg,#f2dbbd,#ddb98b)">
+    <div class="face">
+      <div class="no">No. 002</div>
+      <div class="glyph">م</div>
+      <div class="mo">JEMAA EL-FNAA, 19:12</div>
+    </div>
+  </div>
+</section>
+
+<section class="chapter reveal" id="c3">
+  <div class="ch-text">
+    <div class="where">Chapter III &middot; the edge of the world</div>
+    <h2>Lisbon</h2>
+    <p>The trams played hide and seek with the hills. At the edge of everything, at Cabo da Roca, the ocean was a blue that had no bottom and the wind had no manners. We ate pastéis that were still warm, and the sorrow of the fado followed us politely all the way home.</p>
+    <span class="stamp" style="--r:1deg">Visit <small>Lisbon &middot; 07-19</small></span>
+  </div>
+  <div class="postcard" style="--tint:linear-gradient(165deg,#f4d9c4,#e0ab8a)">
+    <div class="face">
+      <div class="no">No. 003</div>
+      <div class="glyph">L</div>
+      <div class="mo">ALFAMA, 23:03</div>
+    </div>
+  </div>
+</section>
+
+<section class="chapter reveal" id="c4">
+  <div class="ch-text">
+    <div class="where">Chapter IV &middot; the light</div>
+    <h2>Reykjavik</h2>
+    <p>The sun forgot to set and so did we. We bathed in water that smelled of eggs and stone, watched steam climb into a sky the colour of old pewter, and a stranger told us the word for an elf is simply a hill that decided to dream. There is no word for the colour of that light. There should be.</p>
+    <span class="stamp" style="--r:-2deg">Visit <small>Reykjavik &middot; 09-04</small></span>
+  </div>
+  <div class="postcard" style="--tint:linear-gradient(165deg,#e2ebf0,#aec6d2)">
+    <div class="face">
+      <div class="no">No. 004</div>
+      <div class="glyph">Í</div>
+      <div class="mo">LAGOON, 23:58</div>
+    </div>
+  </div>
+</section>
+
+<section id="map">
+  <h2>The Route</h2>
+  <div class="where">14,612 km &middot; one sketchy map</div>
+  <div id="mapbox">
+    <canvas id="mapcanvas"></canvas>
+    <div class="city" style="left:80%;top:26%">
+      <div class="fact">Kyoto — 1,600 temples, 1,600 reasons to stay quiet. The city is older than the idea of Japan itself.</div>
+      <label>Kyoto</label><div class="dot"></div>
+    </div>
+    <div class="city" style="left:28%;top:45%">
+      <div class="fact">Marrakech — the medina hides 9,000 winding alleys; the souk alone is a living organism with a heartbeat of mint.</div>
+      <label>Marrakech</label><div class="dot"></div>
+    </div>
+    <div class="city" style="left:45%;top:32%">
+      <div class="fact">Lisbon — seven hills, one melancholic song. The trams date from 1901 and still outrun the city's patience.</div>
+      <label>Lisbon</label><div class="dot"></div>
+    </div>
+    <div class="city" style="left:66%;top:9%">
+      <div class="fact">Reykjavik — the capital at 64°N, where the night in June is a rumour and the winter dark is a blanket.</div>
+      <label>Reykjavik</label><div class="dot"></div>
+    </div>
+  </div>
+</section>
+
+<section id="visa" class="reveal">
+  <h2>Exit Stamp</h2>
+  <div class="where">hold the stamp to press it &middot; a small ritual to end the trip</div>
+  <div class="visaform" id="visaform">
+    <div class="lbl">Passport &middot; Republic of Daydreams</div>
+    <div class="fields">
+      <span>Carrier&nbsp;&nbsp;&nbsp;&nbsp;: Deepseek v4 Flash</span>
+      <span>Issued&nbsp;&nbsp;&nbsp;&nbsp;: wherever the wind sat still</span>
+      <span>Visa no.&nbsp;&nbsp;: 0731-2024-X</span>
+      <span>Stamps&nbsp;&nbsp;&nbsp;: 4 of 4 collected</span>
+    </div>
+    <div class="presszone">
+      <div id="pressArea">
+        <svg id="pressRing" viewBox="0 0 124 124"><circle cx="62" cy="62" r="60"/></svg>
+        <span id="pressLbl">press</span>
+      </div>
+      <div id="approval">
+        <div class="seal">Departure &middot; Approved</div>
+        <div class="sub">the trip is in you now</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="outro" class="reveal">
+  <h2>Until Next Time</h2>
+  <div class="where" style="font-family:var(--mono);font-size:11px;letter-spacing:4px;color:var(--gold);margin-top:8px">signed, in the usual hurry</div>
+  <div class="sigs">
+    <span data-role="the wanderer">L. Foxe</span>
+    <span data-role="the navigator">M. Aran</span>
+  </div>
+</section>
+
+<footer>DESIGN-100 &middot; 095 TRAVEL JOURNAL &middot; MADE OF PAPER &amp; PIXELS</footer>
+
+<style>
+  .chapter .postcard{perspective:900px}
+  .postcard .face{transform:rotateY(-88deg);transform-origin:left center}
+  .chapter.in .postcard .face,.postcard.in .face{transform:rotateY(0deg)}
+</style>
+<script>
+(() => {
+  // ---- scroll reveals ----
+  const io = new IntersectionObserver(entries => {
+    for (const en of entries) if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+  }, { threshold: 0.18 });
+  document.querySelectorAll('.reveal, .chapter, .postcard, #map .where, #cover h1').forEach(el => io.observe(el));
+  // cover stamps stamp in shortly after load
+  setTimeout(() => { document.querySelectorAll('#coverStamps .stamp').forEach(s => s.classList.add('in')); }, 400);
+  // chapter stamps stamp-in when their chapter enters
+  const sio = new IntersectionObserver(entries => {
+    for (const en of entries) if (en.isIntersecting) { en.target.querySelectorAll('.stamp').forEach(s => s.classList.add('in')); sio.unobserve(en.target); }
+  }, { threshold: 0.35 });
+  document.querySelectorAll('.chapter').forEach(ch => sio.observe(ch));
+
+  // ---- map routes ----
+  const mc = document.getElementById('mapcanvas');
+  const mctx = mc.getContext('2d');
+  const cities = [
+    { x: 0.80, y: 0.26, name: 'Kyoto' },
+    { x: 0.66, y: 0.09, name: 'Reykjavik' },
+    { x: 0.45, y: 0.32, name: 'Lisbon' },
+    { x: 0.28, y: 0.45, name: 'Marrakech' }
+  ];
+  function sizeMap() {
+    mc.width = mc.clientWidth * (window.devicePixelRatio || 1);
+    mc.height = mc.clientHeight * (window.devicePixelRatio || 1);
+  }
+  window.addEventListener('resize', sizeMap);
+  sizeMap();
+  // faint continent blobs
+  function blobs() {
+    mctx.save();
+    mctx.setTransform(mc.width / mc.clientWidth, 0, 0, mc.height / mc.clientHeight, 0, 0);
+    mctx.clearRect(0, 0, mc.clientWidth, mc.clientHeight);
+    mctx.fillStyle = 'rgba(31,27,22,0.05)';
+    const cont = [[0.68,0.30,0.16],[0.45,0.20,0.20],[0.50,0.42,0.13],[0.60,0.38,0.14],[0.34,0.36,0.12],[0.74,0.16,0.12]];
+    for (const [cx, cy, r] of cont) {
+      mctx.beginPath(); mctx.ellipse(cx * mc.clientWidth, cy * mc.clientHeight, r * mc.clientWidth, r * mc.clientHeight * 0.7, 0, 0, Math.PI * 2); mctx.fill();
+    }
+    mctx.restore();
+  }
+  blobs();
+  let routeP = 0, routeAnim = null;
+  function drawRoutes(p) {
+    blobs();
+    const w = mc.clientWidth, h = mc.clientHeight;
+    mctx.save();
+    mctx.setTransform(mc.width / w, 0, 0, mc.height / h, 0, 0);
+    mctx.strokeStyle = 'rgba(168,31,36,0.75)';
+    mctx.lineWidth = 1.6;
+    mctx.setLineDash([7, 9]);
+    mctx.lineDashOffset = -p * 40;
+    const order = [1, 3, 2, 0]; // Reykjavik -> Marrakech -> Lisbon -> Kyoto
+    mctx.beginPath();
+    mctx.moveTo(cities[order[0]].x * w, cities[order[0]].y * h);
+    for (let i = 1; i < order.length; i++) {
+      const a = cities[order[i - 1]], b = cities[order[i]];
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 + 0.09;
+      mctx.quadraticCurveTo(mx * w, my * h, b.x * w, b.y * h);
+    }
+    mctx.stroke();
+    mctx.setLineDash([]);
+    // nodes
+    for (const c of cities) {
+      mctx.beginPath();
+      mctx.arc(c.x * w, c.y * h, 5, 0, Math.PI * 2);
+      mctx.fillStyle = '#a81f24'; mctx.fill();
+      mctx.strokeStyle = 'rgba(255,255,255,0.9)'; mctx.lineWidth = 2; mctx.stroke();
+    }
+    mctx.restore();
+  }
+  drawRoutes(0); // draw base map (blobs + nodes) without route march
+  const mio = new IntersectionObserver(entries => {
+    for (const en of entries) if (en.isIntersecting) {
+      const dur = 2600;
+      const t0 = performance.now();
+      (function step(now) {
+        const p = Math.min(1, (now - t0) / dur);
+        drawRoutes(p);
+        if (p < 1) requestAnimationFrame(step); else routeAnim = null;
+      })(t0);
+      mio.unobserve(en.target);
+    }
+  }, { threshold: 0.35 });
+  mio.observe(document.getElementById('mapbox'));
+
+  // ---- visa hold-to-press ----
+  const pressArea = document.getElementById('pressArea');
+  const ring = document.getElementById('pressRing').querySelector('circle');
+  const form = document.getElementById('visaform');
+  const pressLbl = document.getElementById('pressLbl');
+  const RING_LEN = 377;
+  ring.style.strokeDasharray = RING_LEN;
+  let hold = 0, holding = false, holdRaf = null, approved = false;
+  function holdLoop() {
+    if (!holding) return;
+    hold += 1 / 60;
+    const k = Math.min(1, hold / 1.4);
+    ring.style.strokeDashoffset = RING_LEN * (1 - k);
+    pressLbl.textContent = k >= 0.999 ? 'done' : 'hold…';
+    if (k >= 1) {
+      holding = false;
+      approved = true;
+      form.classList.add('approved');
+      pressLbl.textContent = 'approved';
+      return;
+    }
+    holdRaf = requestAnimationFrame(holdLoop);
+  }
+  function startHold() { if (approved) return; holding = true; if (!holdRaf) holdRaf = requestAnimationFrame(holdLoop); }
+  function endHold() { holding = false; if (!approved) { hold = 0; ring.style.strokeDashoffset = RING_LEN; pressLbl.textContent = 'press'; } }
+  pressArea.addEventListener('pointerdown', startHold);
+  window.addEventListener('pointerup', endHold);
+  window.addEventListener('pointercancel', endHold);
+  pressArea.addEventListener('touchstart', e => { e.preventDefault(); startHold(); }, { passive: false });
+})();
+</script>
+</body>
+</html>

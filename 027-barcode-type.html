@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>027 · Barcode Type</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: #f5efdf;
+    color: #141414;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100dvh;
+    padding: clamp(1.2rem, 4vh, 2.6rem) 1rem 1.4rem;
+    background-image:
+      radial-gradient(circle at 20% 15%, rgba(20,20,20,0.04) 0 1px, transparent 1.5px),
+      radial-gradient(circle at 75% 60%, rgba(20,20,20,0.035) 0 1px, transparent 1.5px),
+      radial-gradient(circle at 45% 85%, rgba(20,20,20,0.04) 0 1px, transparent 1.5px);
+    background-size: 100% 100%, 100% 100%, 100% 100%;
+  }
+  header { text-align: center; margin-bottom: clamp(1.4rem, 5vh, 3rem); }
+  h1 {
+    font-size: clamp(1.6rem, 5vw, 2.8rem); letter-spacing: 0.42em;
+    font-weight: 400; text-indent: 0.42em;
+  }
+  .sub { margin-top: 0.6rem; font-size: 0.68rem; letter-spacing: 0.34em; opacity: 0.55; text-transform: uppercase; }
+  .sub::before, .sub::after { content: " — "; }
+
+  #rack-wrap { position: relative; max-width: min(1200px, 94vw); }
+  #rack { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 0; }
+  .card {
+    position: relative; height: 205px; margin: 3px 0;
+    padding: 14px 18px 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    cursor: pointer; transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+  }
+  .card:hover { transform: translateY(-10px); z-index: 3; box-shadow: 0 18px 40px -18px rgba(20,20,20,0.5); }
+  .card .bars { position: relative; height: 100%; width: 100%; }
+  .card.space .bars { border: none; }
+  .card.shimmer .bars::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,0.75) 50%, transparent 70%);
+    mix-blend-mode: overlay; opacity: 0; animation: shimmer 1.4s ease infinite;
+  }
+  .card.shimmer:hover .bars::after { opacity: 1; }
+  @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+  .card .letter, .card .idx {
+    font-family: inherit; display: block; text-align: center;
+  }
+  .card .letter {
+    font-size: 0.82rem; letter-spacing: 0.1em; padding-top: 10px; color: #141414;
+    opacity: 0; transform: translateY(4px); transition: opacity 0.22s ease, transform 0.22s ease;
+  }
+  .card.decode .letter, .card:hover .letter { opacity: 1; transform: translateY(0); }
+  .card .idx {
+    font-size: 0.58rem; letter-spacing: 0.28em; color: rgba(20,20,20,0.4); padding-top: 6px;
+  }
+
+  .scanline {
+    position: absolute; top: 0; bottom: 0; left: 0; width: 2px;
+    background: #ff2d2d;
+    box-shadow: 0 0 10px 2px rgba(255,45,45,0.5), 0 0 24px 6px rgba(255,45,45,0.18);
+    pointer-events: none; z-index: 5;
+  }
+  .scanline::before {
+    content: ""; position: absolute; top: -7px; left: 50%; transform: translateX(-50%);
+    border: 6px solid transparent; border-top-color: #ff2d2d; border-bottom: none;
+  }
+  .scanline::after {
+    content: ""; position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%);
+    border: 6px solid transparent; border-bottom-color: #ff2d2d; border-top: none;
+  }
+
+  #decode-box { margin-top: clamp(1.6rem, 6vh, 2.8rem); min-height: 1.6em; text-align: center; }
+  #decode, #decode .dummy { font-size: clamp(1.1rem, 3.4vw, 1.8rem); letter-spacing: 0.5em; }
+  #decode span { color: #141414; transition: color 0.3s; }
+  #decode span.just { color: #ff2d2d; text-shadow: 0 0 8px rgba(255,45,45,0.5); }
+  #decode .dummy { opacity: 0.35; }
+
+  .controls {
+    margin-top: clamp(1rem, 3vh, 1.8rem);
+    display: flex; align-items: center; gap: 1.4rem;
+    font-size: 0.72rem; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(20,20,20,0.75);
+  }
+  .controls label { display: flex; align-items: center; gap: 0.7rem; }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 140px; height: 26px; background: transparent;
+  }
+  input[type=range]::-webkit-slider-runnable-track { height: 3px; background: #141414; border-radius: 2px; }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: #f5efdf; border: 3px solid #141414; margin-top: -5.5px; cursor: pointer;
+  }
+  input[type=range]::-moz-range-track { height: 3px; background: #141414; border-radius: 2px; }
+  input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: #f5efdf; border: 3px solid #141414; }
+  button.decode-btn {
+    background: none; border: 1.5px solid #141414; color: #141414;
+    padding: 0.45rem 1rem; font: inherit; text-transform: uppercase; letter-spacing: 0.24em; font-size: 0.7rem;
+    cursor: pointer; border-radius: 3px; transition: background 0.25s, color 0.25s;
+  }
+  button.decode-btn:hover { background: #141414; color: #f5efdf; }
+  button.decode-btn.active { background: #ff2d2d; border-color: #ff2d2d; color: #fff; }
+
+  .foot { margin-top: auto; padding-top: 1.2rem; font-size: 0.6rem; letter-spacing: 0.3em; opacity: 0.4; text-transform: uppercase; }
+  @media (max-width: 640px) { .controls { flex-wrap: wrap; justify-content: center; } h1 { letter-spacing: 0.3em; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>BARCODE TYPE</h1>
+  <p class="sub">the trade secret of letters</p>
+</header>
+
+<div id="rack-wrap">
+  <div id="rack"></div>
+  <div class="scanline" id="scanline"></div>
+</div>
+
+<div id="decode-box"><div id="decode"></div></div>
+
+<div class="controls">
+  <label>scan speed <input type="range" id="speed" min="1" max="9" step="0.5" value="4"></label>
+  <button class="decode-btn" id="decodeBtn">decode all</button>
+  <span class="hint">hover a barcode · click to decode a letter, full reveal via button</span>
+</div>
+
+<div class="foot">encoding: A&ndash;Z custom · 10 Guard Stripes &middot; live red laser</div>
+
+<script>
+(() => {
+  const phrase = 'THE TYPE IS A SECRET';
+  const rack = document.getElementById('rack');
+  const scanline = document.getElementById('scanline');
+  const decodeEl = document.getElementById('decode');
+  const speedInput = document.getElementById('speed');
+  const decodeBtn = document.getElementById('decodeBtn');
+
+  let cards = [];
+  let t = 0;            // time accumulator-scan position 0..1
+  let period = 4;       // seconds per full sweep
+  let decodedUpTo = 0;  // how many letters revealed this sweep (persistent)
+  let fullDecode = false;
+  const letterSpans = [];
+
+  // deterministic letter -> bars mapping
+  function barsFor(ch) {
+    let s = ch.charCodeAt(0) * 2654435761 % 4294967296;
+    const next = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s % 1000) / 1000; };
+    const bars = [];
+    const count = 7 + Math.floor(next() * 4);
+    for (let i = 0; i < count; i++) {
+      const w = 2 + Math.floor(next() * 3);
+      const g = 2 + Math.floor(next() * 5);
+      bars.push([w, g]);
+    }
+    return bars;
+  }
+
+  function buildGradient(bars) {
+    let cur = 0;
+    const stops = ['#141414 0 3px', '#f5efdf 3px 8px', '#141414 8px 13px'];
+    cur = 13;
+    bars.forEach(([w, g]) => {
+      stops.push('#141414 ' + cur + 'px ' + (cur + w) + 'px');
+      cur += w + g;
+      stops.push('#f5efdf ' + (cur - g) + 'px ' + cur + 'px');
+    });
+    stops.push('#141414 ' + cur + 'px ' + (cur + 5) + 'px');
+    return 'linear-gradient(90deg, ' + stops.join(', ') + ')';
+  }
+
+  function buildRack() {
+    rack.innerHTML = '';
+    cards = [];
+    letterSpans.length = 0;
+    for (let i = 0; i < phrase.length; i++) {
+      const ch = phrase[i];
+      const card = document.createElement('div');
+      card.className = 'card' + (ch === ' ' ? ' space' : '');
+      card.classList.add('shimmer');
+      const bars = document.createElement('div');
+      bars.className = 'bars';
+      card.appendChild(bars);
+      if (ch !== ' ') {
+        const letter = document.createElement('span');
+        letter.className = 'letter';
+        letter.textContent = ch;
+        card.appendChild(letter);
+        const idxSpan = document.createElement('span');
+        idxSpan.className = 'idx';
+        idxSpan.textContent = String(i).padStart(2, '0');
+        card.appendChild(idxSpan);
+        const pattern = barsFor(ch);
+        const w = pattern.reduce((a, b) => a + b[0] + b[1], 0) + 26;
+        bars.style.background = buildGradient(pattern);
+        bars.style.width = w + 'px';
+        card.dataset.letter = ch;
+        card.dataset.pos = i;
+        cards.push({ el: card, letter: ch, mid: 0, revealed: false });
+        letterSpans.push(letter);
+      } else {
+        bars.style.width = '26px';
+        card.classList.add('space');
+      }
+      rack.appendChild(card);
+    }
+    measure();
+  }
+
+  function measure() {
+    const rect = rack.getBoundingClientRect();
+    cards.forEach(c => {
+      const r = c.el.getBoundingClientRect();
+      c.mid = (r.left - rect.left + r.width / 2) / rect.width;
+    });
+  }
+
+  function revealCard(c) {
+    c.el.classList.add('decode');
+    c.revealed = true;
+  }
+  function unrevealCard(c) { c.el.classList.remove('decode'); c.revealed = false; }
+
+  function renderDecode() {
+    let html = '';
+    for (let i = 0; i < phrase.length; i++) {
+      const ch = phrase[i];
+      if (fullDecode) {
+        html += '<span class="on">' + (ch === ' ' ? '&nbsp;&nbsp;&nbsp;' : ch) + '</span>';
+      } else if (i < decodedUpTo) {
+        html += '<span' + (i === decodedUpTo - 1 ? ' class="just"' : '') + '>' + (ch === ' ' ? '&nbsp;&nbsp;&nbsp;' : ch) + '</span>';
+      } else {
+        html += '<span class="dummy">' + (ch === ' ' ? '&nbsp;&nbsp;&nbsp;' : '·') + '</span>';
+      }
+    }
+    decodeEl.innerHTML = html;
+  }
+
+  function loop(now) {
+    period = parseFloat(speedInput.value) || 4;
+    t += (1 / (period * 60));
+    if (t >= 1) { t -= 1; /* sweep done, reset letters that are only scan-revealed */ if (!fullDecode) cards.forEach(unrevealCard); decodedUpTo = 0; }
+    const rackRect = rack.getBoundingClientRect();
+    if (rackRect.width) {
+      scanline.style.left = (t * rackRect.width - 1) + 'px';
+      cards.forEach(c => {
+        if (t >= c.mid && !c.revealed) { revealCard(c); decodedUpTo = Math.max(decodedUpTo, c.el.dataset.pos + 0); if (!fullDecode) renderDecode(); }
+      });
+    }
+    requestAnimationFrame(loop);
+  }
+  // hover immediate decode
+  rack.addEventListener('mouseover', e => {
+    const c = cards.find(c => c.el === e.target.closest('.card'));
+    if (c) { c.el.classList.add('decode'); c.el.classList.add('hovering'); }
+  });
+  rack.addEventListener('mouseout', e => {
+    const c = cards.find(c => c.el === e.target.closest('.card'));
+    if (c && !c.revealed) c.el.classList.remove('hovering');
+  });
+
+  decodeBtn.addEventListener('click', () => {
+    fullDecode = !fullDecode;
+    decodeBtn.textContent = fullDecode ? 'hide again' : 'decode all';
+    decodeBtn.classList.toggle('active', fullDecode);
+    renderDecode();
+  });
+
+  window.addEventListener('resize', measure);
+  buildRack();
+  renderDecode();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+TITLE: Cocktail Builder
+PROMPT: Design a moody craft-cocktail composer against a charcoal bar
+(#15120f, coffered by a copper accent #c87a34) lit by a warm radial glow. Left
+rail: three spirit rails — base spirit, modifier, garnish — each as cream mono
+chips with a color dot that betrays the liquid it will add. Center: a CSS
+glass (tulip, drop-shadowed, rim-lit) whose two interior bands represent the
+base and modifier pours: they fill from zero with a fluid cubic-bezier easing,
+band on band in a slow cascade. The surface of the top layer gets a
+sheen that sweeps across like a swirl; after the pour the garnish drops in and
+the glass shows a perpetual highlight glide. Right: a recipe card slides in —
+serif name in cream, numbered pour steps in mono, italic tasting note in
+copper. Composing a chip re-pours the drink live; a dashed "shake for a
+surprise" button picks a random combination and pours it. 3 options × 3 × 3
+= 27 combinations, each with generated microcopy. Styling: serif display for
+the drink name, mono for parts, cream labels on charcoal, copper glow.
+DESCRIPTION: A slow, tactile piece of drink design for the after-hours set:
+build a drink by stacking a soul, a twist and a final kiss, then watch it pour
+itself. The calm lamplight of a craft bar, the weight of a tumbler on oak,
+copper and cream. For design-minded home bartenders and anyone who finds the
+ritual of building a cocktail as satisfying as drinking it. Every combination
+produces its own recipe card and tasting note, so fiddling never gets old —
+27 distinct drinks in one quiet page.
+TECHNIQUES: CSS layered gradients poured via JS heights, fluid cubic-bezier
+pour cascade, surface sheen keyframes, copper glow micro-lighting, recipe text
+generation, random combo shuffle, serif + mono typographic pairing
+INTERACTION: chips select base / modifier / garnish and re-pour immediately;
+the POUR button animates the build; "shake for a surprise" rolls a random combo
+and pours it; works with mouse and touch.

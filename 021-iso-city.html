@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>021 Iso City — plot, tower, glow</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:#1b2b4b;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#eef3ff;-webkit-font-smoothing:antialiased}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+#toolbar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px 14px;background:rgba(10,16,32,.55);backdrop-filter:blur(8px);border:1px solid rgba(238,243,255,.14);border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.4);z-index:10;max-width:calc(100vw - 24px)}
+#toolbar h1{font-weight:800;letter-spacing:.04em;font-size:14px;margin-right:6px;white-space:nowrap}
+#toolbar button{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#eef3ff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:7px 12px;cursor:pointer;transition:all .18s ease;white-space:nowrap}
+#toolbar button:hover{background:rgba(255,217,138,.18);border-color:rgba(255,217,138,.5)}
+#toolbar button.active,#toolbar button.active:hover{background:#ffd98a;color:#1b2b4b;border-color:#ffd98a;box-shadow:0 0 14px rgba(255,217,138,.45)}
+#hint{position:fixed;left:16px;bottom:16px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:rgba(238,243,255,.55);z-index:10;max-width:50vw}
+#cap{position:fixed;right:16px;bottom:16px;text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.1em;line-height:1.8;color:rgba(238,243,255,.55);z-index:10}
+#cap b{color:#ffd98a}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<header id="toolbar">
+  <h1>ISO·CITY</h1>
+  <div role="group" aria-label="time of day" style="display:flex;gap:6px">
+    <button id="bDay" type="button" class="active">Day</button>
+    <button id="bNight" type="button">Night</button>
+  </div>
+  <button id="bTower" type="button">+ Tower</button>
+  <button id="bWind" type="button">Wind off</button>
+  <button id="bClear" type="button">Clear</button>
+</header>
+<div id="hint">click / drag to lay plots</div>
+<div id="cap">021 — ISO CITY<br><b id="count">0 plots</b></div>
+<script>
+(() => {
+"use strict";
+const cv = document.getElementById('stage');
+const ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, T = 54, ox = 0, oy = 0;
+const COLS = 11, ROWS = 11;
+const cells = [];
+for (let i = 0; i < COLS; i++) cells.push(new Array(ROWS).fill(null));
+let night = false, wind = 0, towerMode = false, painting = false, lastI = -1, lastJ = -1;
+let plotCount = 0;
+
+function mulberry(seed) {
+  let a = seed;
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const rng = mulberry(20260214);
+function rnd() { return rng(); }
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  T = Math.max(24, Math.min(58, W / 13));
+  ox = W / 2;
+  oy = H * 0.94;
+}
+
+function iso(x, y) {
+  return { x: ox + (x - y) * T * 0.866, y: oy + (x + y) * T * 0.5 };
+}
+function invIso(mx, my) {
+  const a = (mx - ox) / (T * 0.866);
+  const b = (my - oy) / (T * 0.5);
+  return { x: (a + b) / 2, y: (b - a) / 2 };
+}
+
+function easeOutBack(t) {
+  const c1 = 1.70158, c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
+function makeBuilding(i, j) {
+  if (i < 0 || j < 0 || i >= COLS || j >= ROWS) return;
+  let type;
+  if (towerMode) type = 'tower';
+  else { const r = rnd(); type = r < 0.2 ? 'tower' : (r < 0.32 ? 'tree' : (r < 0.6 ? 'clay' : 'stone')); }
+  let h;
+  if (type === 'tower') h = T * 3.2 + rnd() * T * 1.9;
+  else if (type === 'tree') h = T * 1.5 + rnd() * T * 0.6;
+  else h = T * 1.2 + rnd() * T * 0.9;
+  const b = { type, h, rise: 0, born: performance.now(), seed: (rnd() * 1e9) | 0, wins: [] };
+  for (let w = 0; w < 60; w++) b.wins.push({ lit: rnd() < 0.5, s: rnd() });
+  cells[i][j] = b;
+  plotCount++;
+  document.getElementById('count').textContent = plotCount + ' plots';
+}
+
+function floorUp(i, j) {
+  const b = cells[i][j];
+  if (!b) return;
+  if (b.type === 'tree') return;
+  b.h += T * (0.5 + rnd() * 1.1);
+  b.rise = 0; b.born = performance.now();
+}
+
+function cellAt(mx, my) {
+  const g = invIso(mx, my);
+  return { i: Math.round(g.x), j: Math.round(g.y) };
+}
+
+// drawing helpers
+function poly(pts) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+  ctx.closePath();
+}
+
+function drawBuilding(b, i, j, now) {
+  const c = iso(i, j);
+  const dd = T * 0.433;      // half diagonal horizontal
+  const dv = T * 0.25;       // half diagonal vertical
+  const t = Math.min(1, (now - b.born) / 650);
+  const rise = t >= 1 ? 1 : easeOutBack(t);
+  const h = b.h * rise;
+  if (h < 1) return;
+  const seed = b.seed;
+  const r2 = mulberry(seed * 131 + i * 7 + j * 13);
+  const shade = 0.85 + r2() * 0.3;
+
+  if (b.type === 'tree') {
+    const sway = wind * Math.sin(now / 900 + seed) * 4;
+    const baseY = c.y + T * 0.5;
+    const trunkT = Math.min(baseY, c.y + T * 0.5);
+    ctx.strokeStyle = 'rgba(58,42,32,.9)';
+    ctx.lineWidth = Math.max(2, T * 0.06);
+    ctx.beginPath();
+    ctx.moveTo(c.x, trunkT);
+    ctx.quadraticCurveTo(c.x + sway * 0.4, baseY - h * 0.55, c.x + sway, baseY - h * 0.8);
+    ctx.stroke();
+    const cxr = c.x + sway;
+    const cyr = baseY - h * 0.85;
+    const r1 = T * 0.5, r2v = T * 0.42;
+    const leaf = night ? 'rgba(16,52,44,.95)' : 'rgba(46,93,74,.92)';
+    const leaf2 = night ? 'rgba(10,40,34,.95)' : 'rgba(68,120,92,.9)';
+    ctx.fillStyle = leaf2;
+    ctx.beginPath(); ctx.ellipse(cxr - r1 * 0.45, cyr + r2v * 0.25, r1 * 0.8, r2v * 0.8, 0.3, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cxr + r1 * 0.45, cyr + r2v * 0.2, r1 * 0.8, r2v * 0.8, -0.3, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = leaf;
+    ctx.beginPath(); ctx.ellipse(cxr, cyr, r1, r2v, 0, 0, 6.2832); ctx.fill();
+    return;
+  }
+
+  const H1 = h; // height in px
+  // corners (screen)
+  const F = { x: c.x + dd, y: c.y + T * 0.5 };
+  const R = { x: c.x - dd, y: c.y + T * 0.5 };
+  const B = { x: c.x - dd, y: c.y };
+  const L = { x: c.x + dd, y: c.y };
+  const Fu = { x: F.x, y: F.y - H1 };
+  const Ru = { x: R.x, y: R.y - H1 };
+  const Bu = { x: B.x, y: B.y - H1 };
+  const Lu = { x: L.x, y: L.y - H1 };
+
+  const clay = b.type === 'clay';
+  const faceL = clay ? ['#b97f4e', '#c68c5a'][0] : '#a99c8a';
+  const faceR = clay ? '#d9a066' : '#c4b8a6';
+  const frontier = b.type === 'tower' ? 1.06 : 0.88;
+
+  // right face (edge L-F)
+  poly([Lu, L, F, Fu]);
+  ctx.fillStyle = faceR;
+  ctx.fill();
+  // left face (edge R-B)
+  poly([Ru, R, B, Bu]);
+  ctx.fillStyle = faceL;
+  ctx.fill();
+
+  // windows on faces (front half)
+  const nr = Math.max(2, Math.min(9, Math.round(H1 / (T * 0.42))));
+  const lit = night ? 0.72 : 0.22;
+  for (let face = 0; face < 2; face++) {
+    const sign = face === 0 ? 1 : -1; // right face outer at +dd, left at -dd
+    const xOut = c.x + sign * dd;
+    const xIn = c.x;
+    // outer edge vertical from top to bottom; inner (front) edge
+    const outTopY = c.y - T * 0.25;
+    const inTopY = c.y + T * 0.25;
+    // at height fraction v (0..1 from bottom), edges:
+    // outer point y = lerp( (c.y+0.5T) ... )
+    for (let r = 1; r <= nr; r++) {
+      const v = (r - 0.5) / nr; // 0..1 across height, 0=bottom
+      const yOut = c.y + T * 0.5 - (T * 0.5 + H1) * v * 0.5 - H1 * 0.5 * v * 2 * 0.5;
+      // simpler: bottom of outer edge = c.y + 0.5T ; top = c.y - 0.25T - H1
+      const yOut2 = (c.y + T * 0.5) + ((c.y - T * 0.25 - H1) - (c.y + T * 0.5)) * v;
+      const yIn2 = (c.y + T * 0.5 - H1) + ((c.y + T * 0.25 - H1) - (c.y + T * 0.5 - H1)) * v;
+      for (let cc = 1; cc <= 2; cc++) {
+        const u = cc === 1 ? 0.62 : 0.28;
+        const wx = xOut + (xIn - xOut) * u;
+        const wy = yOut2 + (yIn2 - yOut2) * u;
+        const widx = (face * 2 + cc) % 60;
+        const widx2 = widx * 7 + r;
+        const s = b.wins[widx] ? b.wins[widx].s : 0.5;
+        const should = s + (r + cc) * 0.13;
+        const isLit = (should % 1) < lit;
+        drawWin(wx, wy, isLit, now, s);
+      }
+    }
+  }
+
+  // top face
+  poly([Lu, Fu, Ru, Bu]);
+  ctx.fillStyle = night ? '#2a2333' : '#8f6b52';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.22)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // edge highlight
+  ctx.strokeStyle = 'rgba(255,255,255,.10)';
+  ctx.beginPath();
+  ctx.moveTo(L.x, L.y); ctx.lineTo(F.x, F.y); ctx.stroke();
+}
+
+function drawWin(x, y, isLit, now, s) {
+  const d = Math.max(2, T * 0.07);
+  if (isLit) {
+    if (night) {
+      ctx.fillStyle = 'rgba(255,217,138,.14)';
+      ctx.beginPath(); ctx.arc(x, y, d * 1.9, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = '#ffd98a';
+      ctx.beginPath(); ctx.arc(x + Math.sin(now / 400 + s) * 0.4, y, d * 0.95, 0, 6.2832); ctx.fill();
+    } else {
+      ctx.fillStyle = 'rgba(255,217,138,.85)';
+      ctx.beginPath(); ctx.arc(x, y, d * 0.7, 0, 6.2832); ctx.fill();
+    }
+  } else {
+    ctx.fillStyle = night ? 'rgba(20,26,18,.9)' : 'rgba(74,64,38,.8)';
+    ctx.beginPath(); ctx.arc(x, y, d * 0.7, 0, 6.2832); ctx.fill();
+  }
+}
+
+function drawGround() {
+  ctx.strokeStyle = 'rgba(255,255,255,.05)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= COLS; i++) {
+    ctx.beginPath();
+    ctx.moveTo(iso(i, 0).x, iso(i, 0).y);
+    ctx.lineTo(iso(i, ROWS - 1).x, iso(i, ROWS - 1).y);
+    ctx.stroke();
+  }
+  for (let j = 0; j <= ROWS; j++) {
+    ctx.beginPath();
+    ctx.moveTo(iso(0, j).x, iso(0, j).y);
+    ctx.lineTo(iso(COLS - 1, j).x, iso(COLS - 1, j).y);
+    ctx.stroke();
+  }
+}
+
+// sky
+const stars = [];
+for (let s = 0; s < 90; s++) stars.push({ x: s * 137.5 % 1, y: s * 89.7 % 0.6, ph: s * 1.7 });
+
+function drawSky(now) {
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  if (night) {
+    grad.addColorStop(0, '#0b1426');
+    grad.addColorStop(0.6, '#111c36');
+    grad.addColorStop(1, '#1b2b4b');
+  } else {
+    grad.addColorStop(0, '#1b2b4b');
+    grad.addColorStop(0.6, '#233c66');
+    grad.addColorStop(1, '#31507f');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  if (night) {
+    ctx.fillStyle = 'rgba(240,244,255,1)';
+    for (const st of stars) {
+      const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(now / 900 + st.ph));
+      ctx.globalAlpha = tw;
+      ctx.fillRect(st.x * W, st.y * H, 1.6, 1.6);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // fog
+  const fsp = night ? 0.9 : 0.5;
+  const fog = (wind > 0.5 ? 1.6 : 1) * fsp;
+  for (let f = 0; f < 3; f++) {
+    const fw = W * (0.55 + f * 0.18);
+    const fx = ((now / 1000) * (14 + f * 7) * fog + f * 377 + W / 2) % (W + fw * 2) - fw;
+    const fy = H * (0.55 + f * 0.14) + Math.sin(now / 2500 + f * 2) * 14;
+    const fg = ctx.createRadialGradient(fx, fy, 10, fx, fy, fw * 0.55);
+    fg.addColorStop(0, night ? 'rgba(190,210,255,.05)' : 'rgba(255,255,255,.05)');
+    fg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(fx - fw, fy - fw * 0.5, fw * 2, fw);
+  }
+}
+
+// birds
+function drawBirds(now) {
+  for (let b = 0; b < 4; b++) {
+    const t = ((now / 10000) * (0.6 + b * 0.12) + b * 0.37) % 1;
+    const x = (t * 1.15 - 0.08) * W;
+    const y = H * (0.18 + 0.12 * Math.sin(t * Math.PI * 2 + b));
+    if (x < -40 || x > W + 40) continue;
+    const flap = Math.sin(now / 110 + b * 2) * 3;
+    ctx.strokeStyle = night ? 'rgba(10,16,30,.9)' : 'rgba(16,26,46,.85)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y);
+    ctx.quadraticCurveTo(x - 2, y - 2 - flap, x, y);
+    ctx.quadraticCurveTo(x + 2, y - 2 - flap, x + 5, y);
+    ctx.stroke();
+  }
+}
+
+let lastNow = 0;
+function frame(now) {
+  const sorted = [];
+  for (let i = 0; i < COLS; i++)
+    for (let j = 0; j < ROWS; j++)
+      if (cells[i][j]) sorted.push({ i, j, b: cells[i][j], s: i + j });
+  sorted.sort((p, q) => (p.s - q.s) || (p.i - q.i));
+
+  drawSky(now);
+  drawBirds(now);
+  drawGround();
+  for (const p of sorted) drawBuilding(p.b, p.i, p.j, now);
+  lastNow = now;
+  requestAnimationFrame(frame);
+}
+
+function place(mx, my, force) {
+  const g = cellAt(mx, my);
+  if (g.i < 0 || g.j < 0 || g.i >= COLS || g.j >= ROWS) return;
+  const b = cells[g.i][g.j];
+  if (b) { floorUp(g.i, g.j); }
+  else makeBuilding(g.i, g.j);
+}
+
+// pointer
+function down(e) {
+  painting = true;
+  const r = cv.getBoundingClientRect();
+  place(e.clientX - r.left, e.clientY - r.top);
+}
+function move(e) {
+  if (!painting) return;
+  const r = cv.getBoundingClientRect();
+  const g = cellAt(e.clientX - r.left, e.clientY - r.top);
+  if (g.i !== lastI || g.j !== lastJ) {
+    lastI = g.i; lastJ = g.j;
+    place(e.clientX - r.left, e.clientY - r.top);
+  }
+}
+function up() { painting = false; lastI = lastJ = -1; }
+
+// controls
+const bDay = document.getElementById('bDay');
+const bNight = document.getElementById('bNight');
+const bTower = document.getElementById('bTower');
+const bWind = document.getElementById('bWind');
+const bClear = document.getElementById('bClear');
+
+bDay.addEventListener('click', () => { night = false; bDay.classList.add('active'); bNight.classList.remove('active'); });
+bNight.addEventListener('click', () => { night = true; bNight.classList.add('active'); bDay.classList.remove('active'); });
+bTower.addEventListener('click', () => { towerMode = !towerMode; bTower.classList.toggle('active', towerMode); });
+bWind.addEventListener('click', () => {
+  wind = wind >= 1 ? 0 : (wind + 0.5);
+  bWind.textContent = wind === 0 ? 'Wind off' : (wind >= 1 ? 'Wind strong' : 'Wind light');
+  bWind.classList.toggle('active', wind > 0);
+});
+bClear.addEventListener('click', () => {
+  for (let i = 0; i < COLS; i++) for (let j = 0; j < ROWS; j++) cells[i][j] = null;
+  plotCount = 0;
+  document.getElementById('count').textContent = '0 plots';
+});
+
+cv.addEventListener('pointerdown', down);
+cv.addEventListener('pointermove', move);
+window.addEventListener('pointerup', up);
+window.addEventListener('resize', resize);
+
+// seed a starter town
+(function seedTown() {
+  for (let i = 1; i < COLS - 1; i++)
+    for (let j = 1; j < ROWS - 1; j++) {
+      if (rnd() < 0.42) makeBuilding(i, j);
+    }
+})();
+
+resize();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

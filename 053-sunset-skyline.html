@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunset Skyline — 053</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#101426}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       font-weight:200;-webkit-font-smoothing:antialiased}
+  canvas.scene{position:fixed;inset:0;width:100vw;height:100dvh;display:block;cursor:default}
+  .panel{position:fixed;left:50%;bottom:clamp(14px,3.2vw,30px);transform:translateX(-50%);
+    width:min(620px,88vw);display:flex;flex-direction:column;gap:10px;
+    background:rgba(16,20,38,.38);border:1px solid rgba(255,255,255,.10);border-radius:20px;
+    padding:14px 26px 12px;backdrop-filter:blur(10px);box-shadow:0 10px 40px rgba(0,0,0,.35)}
+  .clock{font-size:clamp(15px,2.2vw,20px);letter-spacing:3px;color:#fff;display:flex;gap:14px;align-items:baseline;justify-content:center}
+  .clock .dat{font-size:clamp(10px,1.4vw,12px);color:rgba(255,255,255,.55);letter-spacing:2px}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:22px;background:transparent;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:3px;
+    background:linear-gradient(90deg,#ffb27a,#7ec8f5)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;
+    background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.45);margin-top:-7.5px;border:2px solid rgba(0,0,0,.15)}
+  input[type=range]::-moz-range-track{height:3px;border-radius:3px;background:linear-gradient(90deg,#ffb27a,#7ec8f5)}
+  input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid rgba(0,0,0,.15);box-shadow:0 2px 10px rgba(0,0,0,.45)}
+  .marks{display:flex;justify-content:space-between;width:100%;color:rgba(255,255,255,.38);
+    font-size:clamp(9px,1.2vw,11px);letter-spacing:1.5px;text-transform:uppercase}
+  .cap{position:fixed;left:50%;transform:translateX(-50%);bottom:clamp(88px,17vw,150px);
+    font-size:clamp(10px,1.2vw,13px);letter-spacing:4px;text-transform:uppercase;color:rgba(255,255,255,.9);
+    text-shadow:0 2px 8px rgba(0,0,0,.6);user-select:none;pointer-events:none;white-space:nowrap}
+  .hint{position:fixed;right:16px;bottom:16px;font-size:10px;letter-spacing:1.5px;color:rgba(255,255,255,.4);pointer-events:none}
+</style>
+</head>
+<body>
+  <canvas class="scene" id="scene"></canvas>
+  <div class="cap" id="mode">drag the dial</div>
+  <div class="panel">
+    <div class="clock"><span id="time">7:00 AM</span><span class="dat" id="phase">dawn</span></div>
+    <input type="range" id="dial" min="0" max="1000" step="1" value="0" aria-label="time of day">
+    <div class="marks"><span>dawn</span><span>noon</span><span>dusk</span><span>night</span></div>
+  </div>
+  <div class="hint">053 · skyline</div>
+  <script>
+  (function(){
+    "use strict";
+    var cv=document.getElementById('scene');
+    var ctx=cv.getContext('2d');
+    var dial=document.getElementById('dial');
+    var timeEl=document.getElementById('time');
+    var phaseEl=document.getElementById('phase');
+    var modeEl=document.getElementById('mode');
+    var W=0,H=0,DPR=1,horizonY=0;
+    function fit(){
+      W=window.innerWidth;H=window.innerHeight;
+      DPR=Math.min(window.devicePixelRatio||1,2);
+      var pw=Math.round(W*DPR),ph=Math.round(H*DPR);
+      if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
+      ctx.setTransform(DPR,0,0,DPR,0,0);
+      horizonY=H*0.58;
+      buildSkyline();
+      seedStars();
+      seedClouds();
+    }
+    window.addEventListener('resize',function(){fit();buildSkyline();});
+
+    /* time: t 0..1  ->  6:00 to 24:00 */
+    var HOURS6=6,SUN_RISE=0.033,SUN_SET=0.70;
+    var t=0,target=0;
+    dial.addEventListener('input',function(){target=+dial.value/1000;});
+    cv.addEventListener('click',function(e){
+      var d=Math.hypot(e.clientX-sunX(),e.clientY-sunY());
+      if(d<48){target=0.68;modeEl.textContent='magic hour ✦';setTimeout(function(){
+        modeEl.textContent='drag the dial';},1600);
+      }
+    });
+    function sunX(){var p=dayPhase();return W*(0.06+0.88*p);}
+    function sunY(){var p=dayPhase();return horizonY-Math.sin(p*Math.PI)*H*0.34;}
+    function dayPhase(){return Math.max(0,Math.min(1,(t-SUN_RISE)/(SUN_SET-SUN_RISE)));}
+
+    /* ---- color stops (dawn peach -> noon blue -> dusk ember -> night indigo) ---- */
+    var STOPS=[[0.00,[242,173,132]],
+               [0.18,[168,214,242]],
+               [0.42,[104,178,244]],
+               [0.56,[255,196,142]],
+               [0.64,[226,94,62]],
+               [0.72,[150,76,120]],
+               [0.80,[70,58,120]],
+               [0.90,[30,36,80]],
+               [1.00,[13,19,58]]];
+    function lerpC(a,b,k){return [Math.round(a[0]+(b[0]-a[0])*k),Math.round(a[1]+(b[1]-a[1])*k),Math.round(a[2]+(b[2]-a[2])*k)];}
+    function sky(tt){
+      for(var i=0;i<STOPS.length-1;i++)if(tt<=STOPS[i+1][0])return lerpC(STOPS[i][1],STOPS[i+1][1],(tt-STOPS[i][0])/(STOPS[i+1][0]-STOPS[i][0]));
+      return STOPS[STOPS.length-1][1];
+    }
+    function str(c,a){return 'rgba('+c[0]+','+c[1]+','+c[2]+','+(a==null?1:a)+')';}
+
+    function mult(a){var s=Math.sin(a*127.1)*43758.5453;return s-Math.floor(s);}
+
+    /* ---- stars ---- */
+    var stars=[];
+    function seedStars(){
+      stars.length=0;
+      for(var i=0;i<150;i++){
+        stars.push({x:mult(i+7)*W,y:mult(i+13)*horizonY*0.95,r:0.6+mult(i+29)*2.0,ph:mult(i+41)*6.28,tw:0.5+mult(i+53)*0.5});
+      }
+    }
+    function nightFactor(){
+      var a=Math.max(0,Math.min(1,(t-0.70)/0.12));
+      var b=Math.max(0,Math.min(1,(0.10-t)/0.075));
+      return Math.max(a,b);
+    }
+
+    /* ---- clouds ---- */
+    var clouds=[];
+    function seedClouds(){
+      clouds.length=0;
+      for(var c=0;c<6;c++){
+        var arr=[];
+        for(var p=0;p<18;p++)arr.push({dx:(mult(c*31+p+5)-0.5)*3.0,dy:(mult(c*17+p+11)-0.5)*0.7,r:0.5+mult(c*7+p+3)*0.7});
+        clouds.push({x:mult(c+3)-0.5,y:0.10+mult(c+17)*0.28,s:0.7+mult(c+31)*1.0,spd:(0.008+mult(c+47)*0.016)/60,puffs:arr});
+      }
+    }
+
+    /* ---- buildings ---- */
+    var buildings=[];
+    var _lastClock=null,_lastPhase=null;
+    function buildSkyline(){
+      buildings.length=0;
+      var x=0,i=0;
+      while(x<W){
+        var w=40+mult(i*3.7+1.2)*90;
+        if(x>W-20)break;
+        var hh=0.16+mult(i*9.1+4.4)*0.44;
+        var top=horizonY-hh*H;
+        var cols=Math.max(1,Math.round((w-20)/11)),rows=Math.max(1,Math.round((hh*H)/11));
+        buildings.push({x:x,w:w,top:top,rows:rows,cols:cols,cells:new Uint8Array(cols*rows),flick:0,seed:i});
+        x+=w+(6+mult(i*5.3+2.2)*24);
+        i++;
+      }
+      relight(0);
+    }
+    function relight(nf){
+      for(var i=0;i<buildings.length;i++){
+        var b=buildings[i];
+        for(var c=0;c<b.cols;c++)for(var rr=0;rr<b.rows;rr++){
+          b.cells[rr*b.cols+c]=(Math.random()<(nf*0.55+(1-Math.min(1,nf*3))*0.02))?1:0;
+        }
+      }
+    }
+    var lastNf=-1; /* windows light probabilistically as night falls */
+    cv.addEventListener('mousemove',function(e){hover(e.clientX,e.clientY);});
+    function hover(x,y){
+      for(var i=0;i<buildings.length;i++){
+        var b=buildings[i];
+        if(x>=b.x&&x<=b.x+b.w&&y>=b.top&&y<=horizonY){b.flick=60;break;}
+      }
+    }
+
+    /* ---- birds ---- */
+    var flock=[];
+    function spawnFlock(){
+      flock.length=0;
+      var dir= (t<0.5)?0:1; /* dawn birds fly left->right; dusk right->left */
+      var base=0.16+Math.random()*0.08;
+      for(var i=0;i<7;i++)flock.push({x:-0.06-i*0.02,y:base+Math.random()*0.05,v:0.010+Math.random()*0.004,wing:Math.random()*6.28,s:0.7+Math.random()*0.5});
+    }
+    var haveFlock=false,flockT=0;
+    function updateFlock(dt){
+      var inDawn=(t>0.02&&t<0.16);
+      var inDusk=(t>0.72&&t<0.86);
+      if(inDawn||inDusk){
+        if(!haveFlock){spawnFlock();haveFlock=true;flockT=0;}
+        flockT+=dt;
+        for(var i=0;i<flock.length;i++){
+          var f=flock[i];f.x+=f.v*dt*3;
+          if(f.x>1.08){flock.splice(i,1);i--;}
+        }
+        if(flock.length===0)haveFlock=false;
+      }else{haveFlock=false;flock.length=0;}
+    }
+    function drawBird(f,now){
+      var bx=f.x*W*1.12, by=f.y*H;
+      var wy=by-3.2*Math.sin(now*10+f.wing);
+      ctx.strokeStyle='rgba(28,26,30,0.85)';ctx.lineWidth=1.7;ctx.lineCap='round';
+      ctx.beginPath();
+      ctx.moveTo(bx-f.s*6,wy);ctx.lineTo(bx,by);
+      ctx.moveTo(bx+f.s*6,wy);ctx.lineTo(bx,by);
+      ctx.stroke();
+    }
+
+    /* ---- render ---- */
+    var now0=performance.now();
+    var last=now0;
+    function frame(now){
+      var dt=Math.min(0.05,(now-last)/1000);last=now;
+      t+=(target-t)*Math.min(1,dt*1.2);
+      var tc=sky(t);
+      var sl=sky(Math.min(1,t+0.09)); /* lighter near horizon */
+
+      /* sky base */
+      var g=ctx.createLinearGradient(0,0,0,H);
+      g.addColorStop(0,str(tc));
+      g.addColorStop(0.75,str(sl));
+      g.addColorStop(1,str(tc));
+      ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+      /* stars */
+      var nf=nightFactor();
+      if(nf>0.02){
+        for(var s=0;s<stars.length;s++){
+          var st=stars[s];
+          var a=nf*(0.4+0.6*(0.5+0.5*Math.sin(now*2+st.ph)))*st.tw;
+          ctx.fillStyle='rgba(240,248,255,'+a+')';
+          ctx.beginPath();ctx.arc(st.x,st.y,st.r,0,Math.PI*2);ctx.fill();
+          if(st.r>1.8){ctx.fillStyle='rgba(190,215,255,'+(a*0.4)+')';ctx.beginPath();ctx.arc(st.x,st.y,st.r*2.6,0,Math.PI*2);ctx.fill();}
+        }
+      }
+
+      /* sun */
+      var dp=dayPhase();
+      if(t>=0.02&&t<=0.76){
+        var sx=sunX(),sy=sunY(),sc=sky(Math.min(1,t+0.02));
+        var glow=ctx.createRadialGradient(sx,sy,0,sx,sy,140);
+        glow.addColorStop(0,'rgba(255,240,200,'+((1-Math.min(1,Math.abs(dp-0.5)*2))*0.9+0.1)+')');
+        glow.addColorStop(1,'rgba(255,200,140,0)');
+        ctx.fillStyle=glow;ctx.beginPath();ctx.arc(sx,sy,140,0,Math.PI*2);ctx.fill();
+        var src=dp>0.5?[255,150,60]:[255,236,180];
+        var rg=ctx.createRadialGradient(sx,sy-8,0,sx,sy-8,Math.max(14,dp>0.55?18:22));
+        rg.addColorStop(0,str(src));rg.addColorStop(1,str(src,0));
+        ctx.fillStyle=rg;ctx.beginPath();ctx.arc(sx,sy,dp>0.55?16:20,0,Math.PI*2);ctx.fill();
+      }
+
+      /* clouds */
+      ctx.globalAlpha=0.85; 
+      for(var ci=0;ci<clouds.length;ci++){
+        var cl=clouds[ci];
+        cl.x+=(cl.spd)*dt;if(cl.x>1.06)cl.x=-0.12; 
+        var cx=cl.x*W, cy=cl.y*H;
+        var warm=Math.max(0,Math.min(1,Math.abs(t-0.6)*3)); /* 0=warm .. for tint */
+        var day=1-nightFactor();
+        ctx.fillStyle=day>0.5?'rgba(255,255,255,0.66)':'rgba(255,255,255,0.28)';
+        /* sunset-tinted clouds */
+        if(t>0.55&&t<0.8)ctx.fillStyle='rgba(255,214,180,0.55)';
+        else if(t<0.08)ctx.fillStyle='rgba(255,224,190,0.5)';
+        for(var p=0;p<cl.puffs.length;p++){
+          var pp=cl.puffs[p];
+          var px=cx+pp.dx*cl.s*34, py=cy+pp.dy*cl.s*24, pr=pp.r*cl.s*42;
+          ctx.beginPath();ctx.arc(px,py,pr,0,Math.PI*2);ctx.fill();
+        }
+      }
+      ctx.globalAlpha=1;
+
+      /* birds crossing at dawn and dusk */
+      updateFlock(dt);
+      for(var bi6=0;bi6<flock.length;bi6++)drawBird(flock[bi6],now/1000);
+
+      /* sunset "ember band" above horizon */
+      if(t>0.5&&t<0.82){var egr=ctx.createLinearGradient(0,horizonY-70,0,horizonY);
+        egr.addColorStop(0,'rgba(255,120,60,0)');egr.addColorStop(1,'rgba(255,120,60,0.5)');
+        ctx.fillStyle=egr;ctx.fillRect(0,horizonY-70,W,70);}
+
+      /* skyline silhouettes + windows */
+      for(var bi=0;bi<buildings.length;bi++){
+        var b=buildings[bi];
+        ctx.fillStyle='#1c1917';
+        ctx.fillRect(b.x,b.top,b.w,horizonY-b.top+2);
+        if(b.flick>0){b.flick--;flickerWindows(b);}
+        else drawWindows(b,nf);
+        ctx.fillStyle='rgba(255,255,255,0.03)';ctx.fillRect(b.x,b.top,b.w,horizonY-b.top);
+      }
+      /* ground band */
+      ctx.fillStyle='#23201d';
+      ctx.fillRect(0,horizonY,W,H-horizonY);
+      /* distant hills faint against horizon */
+      ctx.fillStyle='rgba(28,25,23,0.85)';
+      ctx.beginPath();ctx.moveTo(0,horizonY);
+      for(var gx8=0;gx8<=W;gx8+=W/8){
+        var gy=horizonY-Math.abs(Math.sin(gx8*0.006+2))*18;
+        ctx.lineTo(gx8,gy);
+      }
+      ctx.lineTo(W,horizonY+2);ctx.lineTo(0,horizonY+2);ctx.closePath();ctx.fill();
+
+      /* clock + phase label (only touch DOM when the string actually changes) */
+      var h=6+t*18;
+      var hh=Math.floor(h)%24, mm=Math.floor((h-Math.floor(h))*60);
+      var ampm=hh<12?'AM':'PM';
+      var h12=hh%12;if(h12===0)h12=12;
+      var ts=h12+':'+(mm<10?'0':'')+mm+' '+ampm;
+      var ph=phaseName();
+      if(ts!==_lastClock){_lastClock=ts;timeEl.textContent=ts;}
+      if(ph!==_lastPhase){_lastPhase=ph;phaseEl.textContent=ph;}
+      requestAnimationFrame(frame);
+    }
+    function phaseName(){
+      if(t<0.04)return'dawn';
+      if(t<0.30)return'morning';
+      if(t<0.50)return'midday';
+      if(t<0.66)return'afternoon';
+      if(t<0.76)return'sunset';
+      if(t<0.88)return'evening';
+      return'night';
+    }
+    function drawWindows(b,nf){
+      for(var c=0;c<b.cols;c++)for(var rr=0;rr<b.rows;rr++){
+        if(!b.cells[rr*b.cols+c])continue;
+        var wx=b.x+10+c*11,wy=b.top+8+rr*11;
+        ctx.fillStyle='rgba(255,217,138,'+(0.55+0.45*Math.min(1,nf+0.15))+')';
+        ctx.fillRect(wx,wy,5,7);
+      }
+    }
+    function flickerWindows(b){
+      for(var c=0;c<b.cols;c++)for(var rr=0;rr<b.rows;rr++){
+        var idx=rr*b.cols+c;
+        if(Math.random()<0.5)b.cells[idx]=b.cells[idx]?0:1; /* every frame half flip = shimmer */
+      }
+    }
+
+    /* start the day at a gentle 7am */
+    target=0.06;t=0.06;dial.value=60;requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>

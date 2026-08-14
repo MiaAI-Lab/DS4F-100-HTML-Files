@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>096 — Recipe Cards · The Quiet Kitchen</title>
+<style>
+  :root{
+    --sage:#8aa982;
+    --olive:#4a5c43;
+    --cream:#f7f3e8;
+    --tomato:#d44d2e;
+    --ink:#3b3a33;
+    --faint:#9b9787;
+    --card:#fdfaf1;
+    --serif:Georgia,"Times New Roman",serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--cream);
+    background-image:radial-gradient(1200px 600px at 50% -10%, rgba(138,169,130,.16), transparent 60%);
+    color:var(--ink);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+    min-height:100dvh;
+    padding:clamp(28px,5vw,64px) clamp(16px,4vw,48px) 72px;
+  }
+  ::selection{background:var(--tomato);color:var(--cream)}
+
+  /* ---------- header ---------- */
+  header{max-width:1120px;margin:0 auto 26px}
+  .kicker{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:.32em;
+    text-transform:uppercase;
+    color:var(--olive);
+    display:flex;align-items:center;gap:14px;
+  }
+  .kicker::before{content:"";width:34px;height:1px;background:var(--sage)}
+  h1{
+    font-family:var(--serif);
+    font-weight:400;
+    font-size:clamp(30px,5vw,52px);
+    letter-spacing:-.01em;
+    margin:12px 0 6px;
+  }
+  h1 em{font-style:italic;color:var(--olive)}
+  .lede{
+    font-family:var(--serif);
+    font-size:15px;
+    line-height:1.55;
+    color:var(--faint);
+    max-width:52ch;
+  }
+  .lede b{color:var(--tomato);font-weight:600}
+  .headrow{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+  .totalread{
+    font-family:var(--mono);
+    font-size:12px;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--olive);
+    background:rgba(138,169,130,.18);
+    border:1px solid rgba(74,92,67,.28);
+    padding:9px 16px;
+    border-radius:999px;
+    white-space:nowrap;
+  }
+  .totalread b{color:var(--tomato);font-weight:600;letter-spacing:.1em}
+
+  /* ---------- grid ---------- */
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(2,1fr);
+    gap:clamp(18px,3vw,30px);
+    max-width:960px;margin:0 auto;
+  }
+  .card{
+    background:var(--card);
+    border:1px solid rgba(74,92,67,.22);
+    border-radius:20px;
+    padding:26px 26px 22px;
+    box-shadow:0 2px 6px rgba(74,92,67,.06),0 18px 40px -24px rgba(74,92,67,.25);
+    display:flex;flex-direction:column;
+    transition:transform .45s cubic-bezier(.22,1,.36,1),box-shadow .45s ease;
+  }
+  .card:hover{transform:translateY(-4px);box-shadow:0 4px 12px rgba(74,92,67,.08),0 30px 60px -28px rgba(74,92,67,.34)}
+  .card:focus-within{outline:2px solid var(--tomato);outline-offset:3px}
+
+  /* ---------- pan + steam ---------- */
+  .cookstage{position:relative;height:64px;margin:-4px 0 6px;display:flex;justify-content:center}
+  .pan{
+    position:absolute;bottom:2px;width:86px;height:34px;
+    border-radius:12px 12px 50% 50%/12px 12px 90% 90%;
+    background:
+      radial-gradient(120% 100% at 30% 15%, rgba(255,255,255,.28), transparent 45%),
+      linear-gradient(180deg,#65755a,#4a5c43 60%,#3a4a34);
+    box-shadow:inset 0 -4px 8px rgba(0,0,0,.28),0 3px 6px rgba(74,92,67,.25);
+    overflow:hidden;
+  }
+  .pan::before{ /* oil shimmer */
+    content:"";position:absolute;inset:4px 8px;
+    border-radius:inherit;
+    background:linear-gradient(100deg,transparent 30%,rgba(244,196,120,.16) 45%,transparent 60%);
+    opacity:0;transition:opacity .5s;
+  }
+  .pan::after{ /* rim highlight */
+    content:"";position:absolute;top:2px;left:18px;right:18px;height:3px;border-radius:2px;
+    background:rgba(255,255,255,.22);
+  }
+  .card.cooking .pan::before{opacity:1;animation:oil 2.4s ease-in-out infinite}
+  @keyframes oil{0%,100%{transform:translateX(-30%)}50%{transform:translateX(30%)}}
+  .steam{position:absolute;bottom:30px;left:50%;width:150px;height:64px;transform:translateX(-50%)}
+  .w{
+    position:absolute;bottom:0;display:block;
+    width:26px;height:52px;
+    background:radial-gradient(60% 50% at 50% 65%, rgba(255,255,255,.9), rgba(255,255,255,0));
+    filter:blur(7px);
+    opacity:0;transform:translateY(14px) scale(.7);
+  }
+  .card.cooking .w{animation:rise 3.2s ease-out infinite}
+  .card.cooking .w1{left:8%}
+  .card.cooking .w2{left:44%;animation-delay:.7s;animation-duration:3.8s;width:22px;height:58px}
+  .card.cooking .w3{left:74%;animation-delay:1.3s;animation-duration:3.1s;width:20px;height:48px}
+  @keyframes rise{
+    0%{opacity:0;transform:translateY(16px) scale(.55)}
+    18%{opacity:.75}
+    65%{opacity:.4}
+    100%{opacity:0;transform:translateY(-46px) translateX(8px) scale(1.15)}
+  }
+  .card.done .w{opacity:0 !important;animation:none}
+
+  /* ---------- card text ---------- */
+  .ctime{
+    font-family:var(--mono);font-size:10px;letter-spacing:.28em;text-transform:uppercase;
+    color:var(--sage);margin-bottom:8px;
+  }
+  h2{
+    font-family:var(--serif);font-weight:400;
+    font-size:23px;line-height:1.22;margin-bottom:12px;
+  }
+  .rule{height:1px;background:linear-gradient(90deg,var(--sage),rgba(138,169,130,.15));margin:14px 0}
+
+  ul.ings{list-style:none;display:flex;flex-direction:column;gap:9px;flex:1;margin-bottom:18px}
+  .ing{display:flex;gap:11px;align-items:baseline;cursor:pointer;user-select:none;padding:2px 0}
+  .box{
+    position:relative;flex:0 0 17px;width:17px;height:17px;align-self:center;
+    border:1.5px solid var(--sage);border-radius:5px;background:#fff;
+    transition:background .25s,border-color .25s,transform .25s;
+  }
+  .box::after{
+    content:"";position:absolute;left:5px;top:1.5px;width:4px;height:9px;
+    border:solid var(--cream);border-width:0 2px 2px 0;
+    transform:rotate(45deg) scale(0);transform-origin:50% 50%;
+    transition:transform .28s cubic-bezier(.34,1.56,.64,1);
+  }
+  .ing.done .box{background:var(--olive);border-color:var(--olive)}
+  .ing.done .box::after{transform:rotate(45deg) scale(1)}
+  .ing .txt{
+    font-family:var(--mono);font-size:13px;line-height:1.4;color:var(--ink);
+    transition:color .3s;
+  }
+  .ing.done .txt{color:var(--sage);text-decoration:line-through;text-decoration-color:rgba(74,92,67,.5);text-decoration-thickness:1.5px}
+  .ing:hover .box{transform:scale(1.12);border-color:var(--tomato)}
+
+  /* ---------- footer / cook button ---------- */
+  .cardfoot{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:4px}
+  .status{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);transition:color .3s}
+  .card.cooking .status{color:var(--tomato)}
+  .card.done .status{color:var(--olive);animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.6}50%{opacity:1}}
+  .cook{
+    position:relative;width:104px;height:104px;border-radius:50%;border:none;cursor:pointer;
+    background:transparent;outline:none;
+  }
+  .cook .ring{position:absolute;inset:0;transform:rotate(-90deg)}
+  .cook .rt{fill:none;stroke:rgba(74,92,67,.22);stroke-width:3}
+  .cook .rp{
+    fill:none;stroke:var(--tomato);stroke-width:3;stroke-linecap:round;
+    stroke-dasharray:326.7;stroke-dashoffset:326.7;
+    transition:stroke-dashoffset .2s linear;
+  }
+  .cook .rp2{fill:none;stroke:rgba(212,77,46,.22);stroke-width:3}
+  .cook-label{
+    position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--olive);
+    border-radius:50%;transition:color .3s;
+  }
+  .cook .ticknow{font-size:15px;letter-spacing:.04em;color:var(--tomato);font-variant-numeric:tabular-nums}
+  .cook:hover .cook-label{color:var(--tomato)}
+  .cook:active .cook-label{transform:scale(.93)}
+  .cook .cook-label{transition:transform .18s cubic-bezier(.34,1.56,.64,1),color .3s}
+  .cook:disabled{cursor:default}
+  .cook:focus-visible .cook-label{outline:2px solid var(--tomato);outline-offset:4px}
+
+  /* button restart flash */
+  .card.done .rp{stroke:var(--olive);transition:stroke .4s}
+  .card.done .rt{stroke:rgba(74,92,67,.3)}
+
+  .resetall{
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.24em;text-transform:uppercase;
+    color:var(--faint);background:none;border:1px solid rgba(74,92,67,.3);border-radius:999px;
+    padding:8px 14px;cursor:pointer;transition:color .25s,border-color .25s;
+  }
+  .resetall:hover{color:var(--tomato);border-color:var(--tomato)}
+
+  footer{max-width:1120px;margin:34px auto 0;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  footer p{font-family:var(--serif);font-style:italic;color:var(--faint);font-size:13.5px}
+  footer span{font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--sage)}
+
+  @media (max-width:480px){
+    .grid{grid-template-columns:1fr}
+    .cardfoot{flex-direction:row}
+    h2{font-size:21px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="kicker">The Quiet Kitchen · 096</div>
+  <div class="headrow">
+    <div>
+      <h1>Four dishes, <em>one slow rhythm.</em></h1>
+      <p class="lede">A calm culinary ritual. Choose a card, press <b>cook</b>, and watch the
+      sequence unfold: ingredients cross off, a pan simmers, and a timer ring counts down
+      to the bowl. No photographs — the ritual is the picture.</p>
+    </div>
+    <button class="totalread" id="resetAll" type="button">Total ritual <b id="totalTime">—</b></button>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- Card 1 -->
+  <article class="card" data-min="35" aria-label="Recipe: slow leek and white bean stew">
+    <div class="cookstage" aria-hidden="true">
+      <div class="steam"><i class="w w1"></i><i class="w w2"></i><i class="w w3"></i></div>
+      <div class="pan"></div>
+    </div>
+    <p class="ctime">Stew · serves four</p>
+    <h2>Slow Leek &amp; White Bean Stew</h2>
+    <div class="rule"></div>
+    <ul class="ings">
+      <li class="ing"><span class="box"></span><span class="txt">2 leeks, sliced thin</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">1 can white beans, drained</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">3 cloves garlic, smashed</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">2 tbsp olive oil, plus a kiss more</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">2 cups vegetable stock</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">1 sprig fresh thyme</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">salt + cracked pepper</span></li>
+    </ul>
+    <div class="cardfoot">
+      <p class="status">At rest</p>
+      <button class="cook" type="button" aria-label="Cook the stew">
+        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="rt" cx="60" cy="60" r="52"></circle>
+          <circle class="rp" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <span class="cook-label">Cook it</span>
+      </button>
+    </div>
+  </article>
+
+  <!-- Card 2 -->
+  <article class="card" data-min="22" aria-label="Recipe: saffron butter rice">
+    <div class="cookstage" aria-hidden="true">
+      <div class="steam"><i class="w w1"></i><i class="w w2"></i><i class="w w3"></i></div>
+      <div class="pan"></div>
+    </div>
+    <p class="ctime">Side · serves four</p>
+    <h2>Saffron Butter Rice</h2>
+    <div class="rule"></div>
+    <ul class="ings">
+      <li class="ing"><span class="box"></span><span class="txt">1.5 cups basmati, rinsed</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">A generous pinch of saffron</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">3 tbsp butter</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">2.5 cups warm water</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">1 small onion, finely diced</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">Sea salt, to taste</span></li>
+    </ul>
+    <div class="cardfoot">
+      <p class="status">At rest</p>
+      <button class="cook" type="button" aria-label="Cook the rice">
+        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="rt" cx="60" cy="60" r="52"></circle>
+          <circle class="rp" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <span class="cook-label">Cook it</span>
+      </button>
+    </div>
+  </article>
+
+  <!-- Card 3 -->
+  <article class="card" data-min="18" aria-label="Recipe: pan-seared mushroom medley">
+    <div class="cookstage" aria-hidden="true">
+      <div class="steam"><i class="w w1"></i><i class="w w2"></i><i class="w w3"></i></div>
+      <div class="pan"></div>
+    </div>
+    <p class="ctime">Plate · serves two</p>
+    <h2>Pan-Seared Mushroom Medley</h2>
+    <div class="rule"></div>
+    <ul class="ings">
+      <li class="ing"><span class="box"></span><span class="txt">400g mixed mushrooms, torn</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">1 shallot, minced</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">1 tbsp butter</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">A splash of white wine</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">2 sprigs sage</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">Flaky salt + lemon zest</span></li>
+    </ul>
+    <div class="cardfoot">
+      <p class="status">At rest</p>
+      <button class="cook" type="button" aria-label="Cook the mushrooms">
+        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="rt" cx="60" cy="60" r="52"></circle>
+          <circle class="rp" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <span class="cook-label">Cook it</span>
+      </button>
+    </div>
+  </article>
+
+  <!-- Card 4 -->
+  <article class="card" data-min="30" aria-label="Recipe: rosemary braised carrots">
+    <div class="cookstage" aria-hidden="true">
+      <div class="steam"><i class="w w1"></i><i class="w w2"></i><i class="w w3"></i></div>
+      <div class="pan"></div>
+    </div>
+    <p class="ctime">Vegetable · serves four</p>
+    <h2>Rosemary Braised Carrots</h2>
+    <div class="rule"></div>
+    <ul class="ings">
+      <li class="ing"><span class="box"></span><span class="txt">6 carrots, halved lengthwise</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">2 tbsp olive oil</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">1 tbsp honey</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">3 sprigs rosemary</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">Juice of half an orange</span></li>
+      <li class="ing"><span class="box"></span><span class="txt">A pinch of smoked salt</span></li>
+    </ul>
+    <div class="cardfoot">
+      <p class="status">At rest</p>
+      <button class="cook" type="button" aria-label="Cook the carrots">
+        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="rt" cx="60" cy="60" r="52"></circle>
+          <circle class="rp" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <span class="cook-label">Cook it</span>
+      </button>
+    </div>
+  </article>
+</main>
+
+<footer>
+  <p>“Cooking is the slowest form of attention.”</p>
+  <span>One dish at a time</span>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+  var C = 2 * Math.PI * 52;            // ring circumference
+  var SIM = 0.6;                       // real seconds per simulated minute
+  var cooking = new Set();             // active card state objects
+  var last = 0;
+
+  function fmt(sec){
+    sec = Math.max(0, Math.round(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  // build state objects
+  var states = [];
+  var cards = Array.prototype.slice.call(document.querySelectorAll(".card"));
+  cards.forEach(function(card){
+    var btn = card.querySelector(".cook");
+    var ring = card.querySelector(".rp");
+    ring.style.strokeDasharray = C;
+    ring.style.strokeDashoffset = C;
+    var mins = parseFloat(card.getAttribute("data-min"));
+    var ings = Array.prototype.slice.call(card.querySelectorAll(".ing"));
+    var label = card.querySelector(".cook-label");
+    var status = card.querySelector(".status");
+    var st = {
+      el: card, btn: btn, ring: ring, mins: mins,
+      ings: ings, label: label, status: status,
+      total: mins * SIM, elapsed: 0, live: false
+    };
+
+    // manual ingredient toggle
+    ings.forEach(function(ing){
+      ing.addEventListener("click", function(ev){
+        if (st.live) return;             // keep the ritual unbroken
+        ing.classList.toggle("done");
+      });
+    });
+
+    function start(){
+      if (st.live) return;
+      st.live = true; st.elapsed = 0;
+      card.classList.add("cooking");
+      card.classList.remove("done");
+      ings.forEach(function(ing){ ing.classList.remove("done"); });
+      btn.disabled = true;
+      label.className = "cook-label ticknow";
+      label.textContent = fmt(st.mins * 60);
+      status.textContent = "Simmering…";
+      cooking.add(st);
+    }
+
+    function reset(){
+      st.live = false;
+      card.classList.remove("cooking","done");
+      ings.forEach(function(ing){ ing.classList.remove("done"); });
+      btn.disabled = false;
+      label.className = "cook-label";
+      label.textContent = "Cook it";
+      ring.style.strokeDashoffset = C;
+      status.textContent = "At rest";
+      cooking.delete(st);
+    }
+
+    function finish(){
+      st.live = false; cooking.delete(st);
+      card.classList.remove("cooking");
+      card.classList.add("done");
+      btn.disabled = false;
+      label.className = "cook-label";
+      label.textContent = "Again";
+      ring.style.strokeDashoffset = 0;
+      status.textContent = "Served — enjoy";
+    }
+
+    btn.addEventListener("click", st.live ? function(){} : start);
+    card.querySelector(".pan").addEventListener("dblclick", function(){
+      // a sneaky reset path for the curious
+      reset();
+    });
+    st.start = start; st.reset = reset; st.finish = finish;
+    states.push(st);
+  });
+
+  function tick(st, dt){
+    st.elapsed += dt;
+    var p = Math.min(1, st.elapsed / st.total);
+    var off = C * (1 - p);
+    st.ring.style.strokeDashoffset = off;
+    var remain = (1 - p) * st.mins * 60;
+    st.label.textContent = fmt(remain);
+    // ingredient checkoffs: each resolves at its own moment in the sequence
+    var n = st.ings.length;
+    var idx = Math.floor(p * n);        // how many have "finished"
+    for (var i = 0; i < idx; i++){
+      if (!st.ings[i].classList.contains("done")) st.ings[i].classList.add("done");
+    }
+    if (st.elapsed < st.total * 0.9){
+      st.status.textContent = (p < 0.5 ? "Softening…" : "Coming together…");
+    } else {
+      st.status.textContent = "Nearly there…";
+    }
+    if (p >= 1) st.finish();
+  }
+
+  function frame(t){
+    var dt = Math.min(0.05, (t - last) / 1000 || 0.016);
+    last = t;
+    cooking.forEach(function(st){ tick(st, dt); });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // total ritual readout
+  var totalMin = states.reduce(function(a, s){ return a + s.mins; }, 0);
+  document.getElementById("totalTime").textContent =
+    Math.floor(totalMin / 60) + " hr " + (totalMin % 60) + " min";
+
+  // reset everything
+  document.getElementById("resetAll").addEventListener("click", function(){
+    states.forEach(function(s){ s.reset(); });
+  });
+})();
+</script>
+</body>
+</html>

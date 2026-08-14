@@ -1,0 +1,20 @@
+TITLE: Paper Flight — planes catching thermals in a big bright sky
+PROMPT: A full-screen interactive sky on a sunny day (#bfe3ff, fading to a warm
+cream horizon and a faint hill line). Folded paper planes in newsprint cream
+(#f3efe4) are thrown from the cursor; a layered curl wind field carries them in
+swirling currents, bank them realistically, and leave soft white trails that
+decay like vapor. A wind slider sets the breeze. Drag to aim and power a throw,
+click the sky to release, double-click for a noisy flock of three. Playful,
+rounded, low-fi type over an airy, joyful composition.
+DESCRIPTION: A playful ode to recess physics. The page is a bright, near-empty
+day sky; the only actors are lightly tossed paper planes that drift on an
+ever-changing wind, tilt as they turn, and scratch feathery trails behind them.
+A single wind slider turns a calm day into a blustery one; double-click bursts
+a flock skyward. Made for anyone who misses folding paper planes: instantly
+legible, joyfully anachronistic, with the premium feel of a handmade toy.
+TECHNIQUES: 2.5D paper-plane sprite (two-tone facets, bank from turn rate),
+layered curl noise wind field, velocity-smoothed heading, trail with alpha
+decay, devicePixelRatio-aware canvas, drag-to-aim launch with live arrow preview
+INTERACTION: Click-drag on the sky to aim (an arrow previews launch angle and
+power), release to throw; a wind slider tunes breeze strength; double-click
+anywhere launches a three-plane flock; planes fade out beyond the viewport.

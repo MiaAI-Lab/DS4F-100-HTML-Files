@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>098 — Type Machine · Scramble / Resolve</title>
+<style>
+  :root{
+    --paper:#fafafa;
+    --ink:#111115;
+    --accent:#4f46e5;
+    --dim:#9a9aa3;
+    --line:#e6e6eb;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --serif:Georgia,"Times New Roman",serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --tfont:var(--sans);
+    --tweight:900;
+    --tspacing:-0.045em;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+    min-height:100dvh;
+    height:100dvh;
+    display:flex;flex-direction:column;
+    overflow:hidden;
+  }
+  ::selection{background:var(--accent);color:#fff}
+
+  /* ---------- captions ---------- */
+  .caprow{
+    display:flex;justify-content:space-between;align-items:center;
+    padding:20px clamp(16px,4vw,44px);
+    font-family:var(--mono);font-size:11px;letter-spacing:.26em;text-transform:uppercase;
+    color:var(--dim);
+  }
+  .caprow .idx{color:var(--ink);font-weight:600}
+  .caprow .idx b{color:var(--accent)}
+  .caprow .right{display:flex;gap:6px;align-items:center}
+  .caprow .right i{width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block;
+    animation:blink 1s steps(2) infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  /* ---------- stage ---------- */
+  main{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:0 clamp(10px,3vw,60px);
+    min-height:0;
+  }
+  .stage-meta{
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.4em;text-transform:uppercase;
+    color:var(--dim);margin-bottom:26px;
+    display:flex;gap:18px;align-items:center;
+  }
+  .stage-meta .w{color:var(--accent);font-weight:600}
+  #headline{
+    font-family:var(--tfont);
+    font-weight:var(--tweight);
+    letter-spacing:var(--tspacing);
+    line-height:1.05;
+    text-transform:uppercase;
+    color:var(--ink);
+    cursor:pointer;
+    user-select:none;
+    white-space:nowrap;
+    max-width:100%;
+    text-align:center;
+    transition:font-family .4s,font-weight .4s,letter-spacing .4s;
+    font-size:clamp(38px,10.5vw,150px);
+    margin:0;
+    position:relative;
+  }
+  #headline:focus-visible{outline:2px solid var(--accent);outline-offset:12px;border-radius:4px}
+  #headline .scram{
+    animation:flick var(--fd,110ms) ease-in-out infinite;
+    color:inherit;
+  }
+  @keyframes flick{
+    0%{opacity:.92;transform:translateY(0)}
+    50%{opacity:.45;transform:translateY(-0.045em)}
+    100%{opacity:.96;transform:translateY(0.02em)}
+  }
+  #headline .ok{animation:pop .5s cubic-bezier(.22,1,.36,1);color:var(--ink)}
+  #headline .ok.strong{color:var(--accent)}
+  @keyframes pop{
+    0%{transform:translateY(-0.14em) scale(1.65);color:var(--accent)}
+    100%{transform:none;color:var(--ink)}
+  }
+  .block{
+    display:inline-block;width:.085em;height:1.04em;
+    background:var(--accent);margin-left:.06em;
+    vertical-align:-0.12em;
+    animation:softblink .9s ease-in-out infinite;
+  }
+  @keyframes softblink{0%,100%{opacity:1}50%{opacity:.15}}
+  .stage-hint{
+    margin-top:30px;font-family:var(--mono);font-size:10.5px;letter-spacing:.3em;
+    text-transform:uppercase;color:var(--dim);
+  }
+
+  /* ---------- controls ---------- */
+  .controls{
+    border-top:1px solid var(--line);
+    background:rgba(250,250,250,.92);
+    padding:16px clamp(14px,3vw,44px) 20px;
+    display:grid;
+    grid-template-columns:1fr auto auto;
+    gap:clamp(16px,3vw,40px);
+    align-items:end;
+  }
+  .group{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .group label{
+    font-family:var(--mono);font-size:9.5px;letter-spacing:.32em;
+    text-transform:uppercase;color:var(--dim);
+  }
+  textarea{
+    font-family:var(--mono);font-size:12px;line-height:1.7;
+    color:var(--ink);background:transparent;
+    border:1px solid var(--line);border-radius:10px;
+    padding:10px 12px;resize:none;width:min(420px,58vw);height:96px;
+    transition:border-color .25s,box-shadow .25s;
+  }
+  textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(79,70,229,.14)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;max-width:340px}
+  .chip{
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--dim);background:transparent;
+    border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;
+    transition:color .22s,border-color .22s,background .22s,transform .15s;
+  }
+  .chip:hover{border-color:var(--accent);color:var(--ink)}
+  .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .chip:active{transform:scale(.95)}
+  .chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .sliderrow{display:flex;align-items:center;gap:12px}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:150px;height:26px;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:2px;background:var(--line);border-radius:2px;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+    background:var(--ink);margin-top:-6px;transition:transform .15s,background .2s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover{background:var(--accent);transform:scale(1.2)}
+  input[type=range]::-moz-range-track{height:2px;background:var(--line);border-radius:2px}
+  input[type=range]::-moz-range-thumb{width:14px;height:14px;border:none;border-radius:50%;background:var(--ink)}
+  input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
+  .speedval{font-family:var(--mono);font-size:11px;color:var(--accent);min-width:34px;font-variant-numeric:tabular-nums}
+
+  @media (max-width:760px){
+    .controls{grid-template-columns:1fr;align-items:stretch}
+    textarea{width:100%}
+    .chips{max-width:none}
+    .sliderrow{justify-content:space-between}
+  }
+</style>
+</head>
+<body>
+
+<header class="caprow">
+  <span class="idx">Type Machine · <b>098</b></span>
+  <span class="right"><i></i>Scramble / Resolve / Forever</span>
+</header>
+
+<main>
+  <p class="stage-meta"><span class="w" id="wordIdx">01</span><span id="wordName">—</span><span id="phaseTag">resolving</span></p>
+  <h1 id="headline" tabindex="0" aria-live="polite"></h1>
+  <p class="stage-hint">click the word — it re-scrambles</p>
+</main>
+
+<footer class="controls">
+  <div class="group">
+    <label for="words">Word list · one per line</label>
+    <textarea id="words" spellcheck="false">SILENCE
+CLAIRVOYANCE
+RADIOACTIVE
+NEVERTHELESS
+NIGHTINGALE
+ARCHIPELAGO</textarea>
+  </div>
+  <div class="group">
+    <label>Preset</label>
+    <div class="chips" id="chips">
+      <button class="chip on" data-p="std" type="button">Standard</button>
+      <button class="chip" data-p="sym" type="button">Symbols</button>
+      <button class="chip" data-p="kana" type="button">Kana</button>
+      <button class="chip" data-p="bin" type="button">Binary</button>
+    </div>
+  </div>
+  <div class="group">
+    <label for="speed">Speed</label>
+    <div class="sliderrow">
+      <input type="range" id="speed" min="0.5" max="2.5" step="0.1" value="1" aria-label="resolve speed">
+      <span class="speedval" id="speedVal">1.0×</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+
+  var WORD=[];           // live word list
+  var cur=0;             // current word index
+  var phase="idle";      // idle | resolve | hold
+  var resStart=0, sched=[];
+  var holdStart=0;
+  var speed=1;
+  var paused=false;
+  var h1=document.getElementById("headline");
+  var spans=[], curWord="", curMask="";
+  var lastT=performance.now();
+
+  // ---------- character sets ----------
+  var SETS={
+    std:"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#@%&*!?-_./",
+    sym:"#$%&@!?*+=<>()[]{}|~^;:·•▪►◄",
+    kana:"アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポ",
+    bin:"01"
+  };
+  // schedule parameters per preset: start ms, shrink factor, min gap ms
+  var SCHED={
+    std:{start:430, shrink:0.8,  min:36},
+    sym:{start:300, shrink:0.985,min:110},
+    kana:{start:620, shrink:0.78, min:30},
+    bin:{start:80,  shrink:1.0,  min:80}
+  };
+  var PRESETS={
+    std:{f:"var(--sans)", w:900, sp:-0.045},
+    sym:{f:"var(--sans)", w:800, sp:-0.03},
+    kana:{f:"var(--sans)", w:600, sp:0.02},
+    bin:{f:"var(--mono)", w:800, sp:0.28}
+  };
+  var preset="std";
+
+  // ---------- helpers ----------
+  function rnd(n){return Math.floor(Math.random()*n)}
+  function pick(set,correct){
+    var s=SETS[set];
+    // slight chance the noise already lands on the right glyph (feels natural)
+    if((set==="std"||set==="sym")&&correct!==undefined&&Math.random()<0.09)return correct;
+    return s.charAt(rnd(s.length));
+  }
+  function parseWords(){
+    WORD=document.getElementById("words").value
+      .split(/\r?\n/)
+      .map(function(s){return s.trim().toUpperCase()})
+      .filter(function(s){return s.length>0});
+  }
+  function buildSchedule(n,p){
+    var s=SCHED[p],intv=s.start,t=[0];
+    for(var i=1;i<n;i++){
+      t.push(t[i-1]+intv);
+      intv=Math.max(s.min,intv*s.shrink);
+    }
+    return t;
+  }
+  function scale(x){return x/speed}
+
+  function nextWord(jump){
+    cur=(jump!==undefined?jump:(cur+1)%Math.max(1,WORD.length));
+    if(WORD.length===0){h1.textContent="";spans=[];curWord="";return;}
+    var w=WORD[cur];
+    phase="resolve";
+    sched=buildSchedule(w.length,preset);
+    resStart=performance.now();
+    curWord=w;curMask="";
+    spans=[];h1.textContent="";
+    // build spans
+    var frag=document.createDocumentFragment();
+    for(var i=0;i<w.length;i++){
+      var s=document.createElement("span");
+      s.className="scram";
+      s.style.setProperty("--fd",(60+rnd(140))+"ms");
+      frag.appendChild(s);spans.push(s);
+    }
+    h1.appendChild(frag);
+    // caret block
+    var b=document.createElement("span");
+    b.className="block";b.setAttribute("aria-hidden","true");
+    h1.appendChild(b);
+    fitWord();
+    updateMeta();
+  }
+
+  function updateMeta(){
+    document.getElementById("wordIdx").textContent=
+      (cur+1)+"/"+Math.max(1,WORD.length);
+    document.getElementById("wordName").textContent=WORD[cur]||"—";
+    document.getElementById("phaseTag").textContent=
+      phase==="resolve"?"resolving":(phase==="hold"?"held":"idle");
+  }
+
+  function fitWord(){
+    var base=Math.min(Math.max(38,window.innerWidth*0.105),150);
+    var fs=base;
+    h1.style.fontSize=fs+"px";
+    for(var i=0;i<40;i++){
+      if(h1.scrollWidth<=h1.clientWidth+2)break;
+      fs*=0.94;
+      h1.style.fontSize=fs+"px";
+    }
+  }
+
+  // ---------- render ----------
+  function render(now){
+    if(!WORD.length){return;}
+    var w=WORD[cur];
+    var resolved=0;
+    var newMask="";
+    for(var i=0;i<w.length;i++){
+      var ok=phase==="hold"||phase==="resolve"&&(now-resStart)>=scale(sched[i]);
+      newMask+=ok?"1":"0";
+      if(ok)resolved++;
+    }
+    // resolve-to-hold handoff
+    if(phase==="resolve"&&resolved===w.length){
+      phase="hold";
+      holdStart=now;
+      if(curMask!==newMask){applyMask(w,newMask);}
+      curMask=newMask;
+      updateMeta();
+      return;
+    }
+    if(phase==="hold"&&(now-holdStart)>=scale(1900)){
+      nextWord();
+      return;
+    }
+    applyMask(w,newMask);
+    curMask=newMask;
+  }
+
+  function applyMask(w,newMask){
+    if(newMask===curMask){
+      // only freshen the scrambling glyphs occasionally (chars that change)
+      for(var i=0;i<w.length;i++){
+        if(newMask.charAt(i)==="0"){
+          var s=spans[i];
+          if(s.textContent!==pick(preset,w.charAt(i)))s.textContent=pick(preset,w.charAt(i));
+        }
+      }
+      return;
+    }
+    for(var j=0;j<w.length;j++){
+      var ok=newMask.charAt(j)==="1";
+      var sp=spans[j];
+      if(ok){
+        if(sp.textContent!==w.charAt(j))sp.textContent=w.charAt(j);
+        if(sp.className!=="ok"){sp.className="ok";}
+      } else {
+        if(sp.className!=="scram"){
+          sp.className="scram";
+          sp.style.setProperty("--fd",(60+rnd(140))+"ms");
+        }
+        if(sp.textContent!==pick(preset,w.charAt(j))){
+          sp.textContent=pick(preset,w.charAt(j));
+        }
+      }
+    }
+  }
+
+  // ---------- main loop ----------
+  function frame(t){
+    var dt=t-lastT;lastT=t;
+    if(!paused){
+      if(WORD.length&&(phase==="idle")){
+        nextWord(0);
+      }
+      render(t);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ---------- interactions ----------
+  h1.addEventListener("click",function(){
+    if(!WORD.length)return;
+    // instant scramble jump: restart the current word with a fast settle
+    var old=curWord;
+    sched=buildSchedule(old.length,preset).map(function(v){return v/2.4});
+    phase="resolve";
+    resStart=performance.now();
+    curMask="";
+    spans.forEach(function(sp){
+      sp.className="scram";
+      sp.style.setProperty("--fd",(40+rnd(90))+"ms");
+    });
+    updateMeta();
+  });
+  h1.addEventListener("keydown",function(e){
+    if(e.key===" "||e.key==="Enter"){e.preventDefault();h1.click();}
+  });
+
+  var ta=document.getElementById("words");
+  ta.addEventListener("input",function(){
+    parseWords();
+    if(WORD.length===0){h1.textContent="";spans=[];curWord="";curMask="";return;}
+    if(cur>=WORD.length)cur=0;
+    nextWord(cur);
+  });
+  ta.addEventListener("focus",function(){
+    // caret-off interactions: freeze the machine while the writer types
+    paused=true;
+    document.body.style.filter="grayscale(0)";
+    // dim stage slightly so the editor reads as "live"
+    h1.style.opacity="0.45";
+    h1.style.filter="blur(1px)";
+    document.getElementById("phaseTag").textContent="editing";
+  });
+  ta.addEventListener("blur",function(){
+    paused=false;
+    h1.style.opacity="";
+    h1.style.filter="";
+    if(WORD.length){nextWord(cur);}
+    else{document.getElementById("phaseTag").textContent="idle";}
+  });
+
+  document.getElementById("speed").addEventListener("input",function(e){
+    speed=parseFloat(e.target.value);
+    document.getElementById("speedVal").textContent=speed.toFixed(1)+"×";
+    // if mid-resolve, re-anchor so the new tempo takes effect now
+    if(phase==="resolve"){
+      var el=(performance.now()-resStart);
+      // re-derive remaining by re-flowing schedule from current resolved count
+      var resCount=0;
+      var w=WORD[cur];
+      for(var i=0;i<w.length;i++){
+        if((performance.now()-resStart)>=scale(sched[i]))resCount=i+1;
+      }
+      var t=[0];var intv=SCHED[preset].start;
+      for(i=1;i<w.length;i++){t.push(t[i-1]+intv);intv=Math.max(SCHED[preset].min,intv*SCHED[preset].shrink);}
+      // keep already-resolved slots settled by shifting their times to now
+      for(i=0;i<w.length;i++){
+        sched[i]=(i<resCount)?0:(t[i]-t[resCount]);
+      }
+      resStart=performance.now();
+    }
+  });
+
+  var chips=[].slice.call(document.querySelectorAll(".chip"));
+  chips.forEach(function(ch){
+    ch.addEventListener("click",function(){
+      chips.forEach(function(c){c.classList.remove("on");});
+      ch.classList.add("on");
+      preset=ch.getAttribute("data-p");
+      var p=PRESETS[preset];
+      document.documentElement.style.setProperty("--tfont",p.f);
+      document.documentElement.style.setProperty("--tweight",p.w);
+      document.documentElement.style.setProperty("--tspacing",p.sp+"em");
+      if(WORD.length)nextWord(cur);
+    });
+  });
+
+  window.addEventListener("resize",function(){fitWord();});
+
+  // ---------- boot ----------
+  parseWords();
+  var p=PRESETS.std;
+  document.documentElement.style.setProperty("--tfont",p.f);
+  document.documentElement.style.setProperty("--tweight",p.w);
+  document.documentElement.style.setProperty("--tspacing",p.sp+"em");
+  nextWord(0);
+})();
+</script>
+</body>
+</html>

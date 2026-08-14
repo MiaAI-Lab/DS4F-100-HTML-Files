@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fluid Wave — n°13</title>
+<style>
+:root{
+  --serif: Georgia, "Times New Roman", serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:#0d1c33;color:#fff;-webkit-font-smoothing:antialiased}
+#cv{position:fixed;inset:0;width:100vw;height:100dvh;display:block}
+
+/* centre quote */
+.quote{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;text-align:center;pointer-events:none;
+  font-family:var(--serif);font-style:italic;font-weight:400;color:rgba(255,255,255,.94);
+  font-size:clamp(1.25rem,3.6vw,2.6rem);line-height:1.45;text-shadow:0 2px 30px rgba(13,28,51,.9),0 0 1px rgba(13,28,51,.8)}
+.quote:before{content:"";display:block;width:1px;height:46px;background:linear-gradient(rgba(255,255,255,0),rgba(255,255,255,.55));margin:0 auto 22px}
+.quote small{display:block;margin-top:20px;font-family:var(--mono);font-size:.58rem;font-style:normal;
+  letter-spacing:.42em;text-transform:uppercase;color:rgba(255,255,255,.5)}
+
+/* HUD */
+.hud{position:fixed;z-index:6;font-family:var(--mono);font-size:.58rem;letter-spacing:.3em;text-transform:uppercase;
+  color:rgba(255,255,255,.55);pointer-events:none;text-shadow:0 1px 8px rgba(13,28,51,.9)}
+.hud.tl{top:24px;left:26px}
+.hud.br{bottom:22px;right:26px;text-align:right;line-height:2}
+.hud br{display:none}
+.hud b{color:#b4ff39;font-weight:400}
+
+.hint{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:6;font-family:var(--mono);
+  font-size:.54rem;letter-spacing:.3em;text-transform:uppercase;color:rgba(255,255,255,.4);pointer-events:none;
+  text-shadow:0 1px 8px rgba(13,28,51,.9);text-align:center}
+@media(max-width:640px){.hud.br{display:none}.hint{bottom:14px;left:26px;transform:none;text-align:left}}
+@media(prefers-reduced-motion:reduce){.quote,.hud,.hint{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="quote">the sea keeps its own time,<br>and I am learning to do the same
+  <small>— n°13 · fluid wave</small>
+</div>
+<div class="hud tl">FLUID WAVE <b>n°13</b></div>
+<div class="hud br" id="readout"><div id="mode">mode · <b>flow</b></div><div id="amp">amplitude · <b id="ampv">1.0</b></div></div>
+<div class="hint">move — tilt &amp; swell &nbsp;·&nbsp; space — calm the sea</div>
+
+<script>
+(function(){
+  var cv=document.getElementById('cv');
+  var ctx=cv.getContext('2d');
+  var W=0,H=0,DPR=1;
+
+  function fit(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth;H=window.innerHeight;
+    cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  window.addEventListener('resize',fit);
+
+  // palette — 4-stop sunset loop: deep blue → violet → electric lime → deep blue
+  var STOPS=[[19,42,74],[124,58,237],[180,255,57],[19,42,74]];
+  function colAt(p){
+    p=((p%1)+1)%1;
+    var idx=p*(STOPS.length-1);
+    var i=Math.min(Math.floor(idx),STOPS.length-2);
+    var f=idx-i;
+    return [
+      Math.round(STOPS[i][0]+(STOPS[i+1][0]-STOPS[i][0])*f),
+      Math.round(STOPS[i][1]+(STOPS[i+1][1]-STOPS[i][1])*f),
+      Math.round(STOPS[i][2]+(STOPS[i+1][2]-STOPS[i][2])*f)
+    ];
+  }
+
+  // three layered wave surfaces
+  var L=[
+    {base:.42,wl:1.35,sp:.55,par:.35,alpha:.30},   // far
+    {base:.66,wl:2.1, sp:.90,par:.70,alpha:.34},   // mid
+    {base:.86,wl:3.2, sp:1.30,par:1.00,alpha:.40}  // near
+  ];
+
+  var mouse={x:.5,y:.0};
+  var calm=false;
+  var ampCur=1;            // current amplitude factor (smoothed)
+
+  window.addEventListener('mousemove',function(e){
+    mouse.x=e.clientX/Math.max(1,window.innerWidth);
+    mouse.y=e.clientY/Math.max(1,window.innerHeight);
+  },{passive:true});
+  window.addEventListener('touchmove',function(e){
+    if(e.touches[0]){mouse.x=e.touches[0].clientX/window.innerWidth;mouse.y=e.touches[0].clientY/window.innerHeight;}
+  },{passive:true});
+
+  window.addEventListener('keydown',function(e){
+    if(e.code==='Space'){e.preventDefault();calm=!calm;
+      document.getElementById('mode').innerHTML='mode · <b style="color:'+(calm?'#b4ff39':'#fff')+'">'+(calm?'calm':'flow')+'</b>';}
+  });
+
+  var ampText=document.getElementById('ampv');
+
+  function wave(yBase, wl, sp, par, phase){
+    var amp=(calm? 0:1)*ampCur;
+    ctx.beginPath();
+    ctx.moveTo(-40,H);
+    var yPrev=H;
+    for(var x=-40;x<=W+40;x+=5){
+      var xx=x/W;
+      var y=yBase + Math.sin(xx*wl + sp*phase*6 + (mouse.x-.5)*par*2.2)*H*0.16*amp
+              + Math.sin(xx*wl*2.7 - sp*phase*4 + 1.4)*H*0.05*amp;
+      ctx.lineTo(x,y);
+    }
+    ctx.lineTo(W+40,H);ctx.closePath();
+    ctx.fill();
+  }
+
+  var last=performance.now();
+  var t=0;
+
+  function frame(now){
+    var dt=Math.min(0.05,(now-last)/1000); last=now;
+    t+=dt;
+    var phase=t*0.055;
+
+    // smooth mouse-driven swell + calm ease
+    var target=0.55+Math.max(0,mouse.y*0.85);
+    ampCur+=( (calm?0:target) - ampCur)*Math.min(1,dt*2.2);
+
+    // sky
+    var sky=colAt(phase+0.45);
+    var gr=ctx.createLinearGradient(0,0,0,H);
+    gr.addColorStop(0,'rgb('+Math.round(sky[0]*0.42)+','+Math.round(sky[1]*0.30)+','+Math.round(sky[2]*0.55)+')');
+    gr.addColorStop(1,'rgb('+Math.round(sky[0]*0.10)+','+Math.round(sky[1]*0.12)+','+Math.round(sky[2]*0.18)+')');
+    ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
+
+    // stars fade in the deep
+    if(!calm){
+      ctx.fillStyle='rgba(255,255,255,'+(0.10+0.16*Math.sin(phase*0.7))+')';
+      for(var s=0;s<34;s++){
+        var sx=(s*97.3)%W, sy=((s*53.7)% (H*0.42));
+        var tw=0.5+0.5*Math.sin(t*1.3+s*2.1);
+        ctx.globalAlpha=0.05+tw*0.6;
+        ctx.fillRect(sx,sy,1.4,1.4);
+      }
+      ctx.globalAlpha=1;
+    }
+
+    // tilt the whole ocean with mouse X
+    ctx.save();
+    var tilt=((mouse.x-.5)*2);
+    ctx.transform(1,0,tilt*0.10,1,0,0);
+
+    var lay,col;
+    for(var k=0;k<3;k++){
+      lay=L[k];
+      col=colAt(phase+0.06*(k-1));
+      ctx.fillStyle='rgba('+col[1]+','+col[2]+','+col[0]+','+lay.alpha+')';
+      wave(lay.base*H - lay.base*H*0.35, lay.wl, lay.sp, lay.par, phase);
+    }
+
+    // horizon glow where the waves meet the sky
+    col=colAt(phase+0.6);
+    var hz=H*0.30;
+    var rg=ctx.createRadialGradient(W/2,hz,10,W/2,hz,H*0.75);
+    rg.addColorStop(0,'rgba('+col[1]+','+col[2]+','+col[0]+',0.22)');
+    rg.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=rg;ctx.fillRect(0,hz-H*0.7,W,H*1.7);
+
+    ctx.restore();
+
+    // readout
+    ampText.textContent=(calm?0:ampCur).toFixed(2);
+    requestAnimationFrame(frame);
+  }
+
+  fit();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

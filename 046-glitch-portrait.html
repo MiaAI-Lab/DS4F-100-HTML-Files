@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>glitch portrait 046</title>
+<style>
+  :root{
+    --bg:#050507;
+    --mg:#ff00c8;
+    --cy:#00fff2;
+    --am:#ffd000;
+    --dx:0px;
+    --dy:0px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    color:#cfd3dc;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    overflow:hidden;
+    min-height:100dvh;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    cursor:crosshair;
+  }
+  /* faint grid so the void is not dead */
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:20;
+    background:repeating-linear-gradient(0deg,rgba(255,255,255,0.016) 0 1px,transparent 1px 4px),
+               repeating-linear-gradient(90deg,rgba(255,255,255,0.011) 0 1px,transparent 1px 7px);
+  }
+  /* glitch beams behind the portrait */
+  .beams{
+    position:fixed;inset:-20%;z-index:0;pointer-events:none;
+    background:
+      linear-gradient(115deg,transparent 42%,rgba(255,0,200,0.10) 50%,transparent 58%),
+      linear-gradient(65deg,transparent 40%,rgba(0,255,242,0.10) 50%,transparent 60%);
+    animation:beam-drift 9s ease-in-out infinite alternate;
+  }
+  @keyframes beam-drift{
+    from{transform:translate3d(-3%,-2%,0) rotate(-1.2deg)}
+    to{transform:translate3d(3%,2%,0) rotate(1.2deg)}
+  }
+
+  .stage{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center}
+
+  .portrait{
+    position:relative;
+    width:min(80vw,470px);
+    aspect-ratio:10/12;
+    filter:drop-shadow(var(--dx) var(--dy) 0 rgba(255,0,200,0.55))
+           drop-shadow(calc(var(--dx)*-1) 0 0 rgba(0,255,242,0.55));
+    transition:filter .12s steps(3);
+  }
+  .portrait>div{position:absolute;top:0;left:0;width:100%;height:100%}
+
+  /* ---------- the geometric face, built from angular planes ---------- */
+  .head{
+    clip-path:polygon(50% 2%,64% 5%,79% 16%,88% 34%,91% 52%,90% 70%,82% 88%,70% 97%,50% 100%,30% 97%,18% 88%,10% 70%,9% 52%,12% 34%,21% 16%,36% 5%);
+    background:linear-gradient(160deg,#19192a 0%,#0e0e18 55%,#1b1b2f 100%);
+  }
+  .halo{
+    clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);
+    background:
+      repeating-linear-gradient(45deg,rgba(255,0,200,0.09) 0 6px,transparent 6px 13px),
+      repeating-linear-gradient(-45deg,rgba(0,255,242,0.09) 0 6px,transparent 6px 13px);
+    animation:halo-spin 24s linear infinite;
+  }
+  @keyframes halo-spin{to{transform:rotate(360deg)}}
+
+  .jaw{clip-path:polygon(50% 0%,100% 100%,0% 100%);
+    background:linear-gradient(180deg,rgba(255,0,200,0.10),rgba(0,255,242,0.08));}
+  .fore{clip-path:polygon(50% 4%,61% 15%,58% 34%,50% 40%,42% 34%,39% 15%);
+    background:linear-gradient(180deg,#26263c,#12121f);}
+  .eye-l{clip-path:polygon(26% 46%,44% 40%,52% 47%,38% 55%,24% 54%);
+    background:var(--cy);mix-blend-mode:screen;}
+  .eye-r{clip-path:polygon(74% 46%,56% 40%,48% 47%,62% 55%,76% 54%);
+    background:var(--mg);mix-blend-mode:screen;}
+  .nose{clip-path:polygon(50% 52%,57% 62%,64% 78%,50% 86%,36% 78%,43% 62%);
+    background:linear-gradient(180deg,#2a2a44,#0f0f1d);}
+  .cheek-l{clip-path:polygon(18% 58%,40% 50%,46% 72%,36% 88%,20% 84%);
+    background:rgba(0,255,242,0.45);mix-blend-mode:screen;}
+  .cheek-r{clip-path:polygon(82% 58%,60% 50%,54% 72%,64% 88%,80% 84%);
+    background:rgba(255,0,200,0.45);mix-blend-mode:screen;}
+  .mouth{clip-path:polygon(36% 76%,64% 76%,60% 82%,50% 85%,40% 82%);
+    background:linear-gradient(90deg,var(--mg),var(--cy));}
+  .shard{clip-path:polygon(88% 28%,100% 34%,94% 48%);background:var(--am);opacity:.85;mix-blend-mode:screen;}
+  .shard2{clip-path:polygon(6% 70%,16% 62%,20% 78%);background:var(--am);opacity:.6;mix-blend-mode:screen;}
+
+  /* slice copies injected by JS */
+  .slice{
+    position:absolute;top:0;left:0;width:100%;height:100%;
+    mix-blend-mode:screen;opacity:.9;pointer-events:none;
+    will-change:clip-path,transform,filter;
+  }
+
+  .caption{
+    margin-top:clamp(18px,4vh,34px);
+    font-size:clamp(10px,1.5vw,13px);
+    letter-spacing:.35em;text-transform:uppercase;color:#8a90a2;text-align:center;
+  }
+  .caption b{color:var(--mg);font-weight:400}
+  .caption i{color:var(--cy);font-style:normal}
+
+  .controls{display:flex;gap:10px;margin-top:clamp(12px,2.5vh,20px);z-index:5;flex-wrap:wrap;justify-content:center}
+  .btn{
+    font:inherit;font-size:clamp(10px,1.4vw,12px);letter-spacing:.2em;text-transform:uppercase;
+    padding:10px 18px;color:#c7cbe0;background:#0d0d15;border:1px solid #262638;
+    border-radius:999px;cursor:pointer;transition:background .2s,border-color .2s,color .2s,transform .1s;
+  }
+  .btn:hover{border-color:var(--mg);color:#fff}
+  .btn:active{transform:scale(.96)}
+  .btn:focus-visible{outline:2px solid var(--cy);outline-offset:3px}
+  .btn.hot{border-color:var(--am);color:var(--am)}
+
+  .frozen .beams{animation-play-state:paused}
+  .frozen .slice{display:none}
+</style>
+</head>
+<body>
+  <div class="beams"></div>
+  <div class="stage">
+    <div class="portrait" id="portrait">
+      <div class="head"></div>
+      <div class="halo"></div>
+      <div class="jaw"></div>
+      <div class="fore"></div>
+      <div class="eye-l"></div>
+      <div class="eye-r"></div>
+      <div class="nose"></div>
+      <div class="cheek-l"></div>
+      <div class="cheek-r"></div>
+      <div class="mouth"></div>
+      <div class="shard"></div>
+      <div class="shard2"></div>
+    </div>
+    <p class="caption">subject <b>046</b> &nbsp;·&nbsp; <i>frame 01:09:54</i></p>
+    <div class="controls">
+      <button class="btn" id="distort" type="button">full distortion</button>
+      <button class="btn" id="burst" type="button">artifact burst</button>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+  var portrait=document.getElementById("portrait");
+  var burstBtn=document.getElementById("burst");
+  var distortBtn=document.getElementById("distort");
+
+  /* ---- build slice copies of the whole portrait ---- */
+  var tints=["sepia(1) saturate(7) hue-rotate(-70deg)","sepia(1) saturate(9) hue-rotate(140deg)","sepia(1) saturate(6) hue-rotate(-25deg) brightness(1.15)"];
+  var clones=[];
+  for(var i=0;i<3;i++){
+    var s=portrait.cloneNode(true);
+    s.removeAttribute("id");
+    s.className="slice";
+    s.style.filter=tints[i];
+    portrait.parentNode.appendChild(s);
+    clones.push(s);
+  }
+
+  var chaos=1;        // 1 idle, 3 hover, 7 full-distortion
+  var quake=0;        // click burst energy, decays
+  var frozen=false;
+  var last=self.performance.now();
+  var acc=0;
+  var frame=0;
+
+  function sliceOnce(){
+    var h=portrait.offsetHeight;
+    for(var i=0;i<3;i++){
+      var c=clones[i];
+      if(c.style.display==="none")c.style.display="block";
+      var top=Math.random()*h;
+      var band=(4+Math.random()*(7+10*chaos+quake*30));
+      top=Math.min(top,h-band);
+      var dx=(Math.random()*2-1)*(5*chaos+quake*34);
+      var scaleX=Math.random()<0.35?(1+Math.random()*0.8):1;
+      c.style.clipPath="inset("+top.toFixed(1)+"px 0 "+(h-top-band).toFixed(1)+"px 0)";
+      c.style.transform="translateX("+dx.toFixed(1)+"px) scaleX("+scaleX.toFixed(2)+")";
+      c.style.opacity=(0.5+Math.random()*0.45).toFixed(2);
+    }
+    var j=chaos+quake;
+    portrait.style.setProperty("--dx",(Math.random()*2-1)*j*2.4+"px");
+    portrait.style.setProperty("--dy",(Math.random()*2-1)*j*1.5+"px");
+  }
+
+  function loop(now){
+    var dt=now-last;last=now;
+    acc+=dt;
+    var interval=frozen?99999:(chaos>=7?46:chaos>=3?70:120);
+    while(acc>=interval){acc-=interval;if(!frozen)sliceOnce();}
+    if(quake>0)quake*=Math.pow(0.0025,dt/1000);
+    if((++frame%3)===0 && !frozen){sliceOnce();}
+    requestAnimationFrame(loop);
+  }
+
+  /* ---- state helpers ---- */
+  function setBurstText(){burstBtn.textContent=frozen?"unfreeze":"artifact burst";}
+  function setDistort(on){distortBtn.classList.toggle("hot",on);distortBtn.textContent=on?"distortion [on]":"full distortion";}
+
+  /* idle startup: a couple of warm slices */
+  sliceOnce();
+
+  requestAnimationFrame(loop);
+
+  /* ---- interactions ---- */
+  portrait.addEventListener("mouseenter",function(){if(chaos<7)chaos=3;});
+  portrait.addEventListener("mouseleave",function(){if(chaos===3)chaos=1;});
+
+  function hardBurst(){
+    quake=7;
+    for(var k=0;k<4;k++)sliceOnce();
+    var f=document.createElement("div");
+    f.style.position="fixed";f.style.inset="0";f.style.background="#fff";
+    f.style.opacity="0.22";f.style.pointerEvents="none";f.style.zIndex="99";
+    document.body.appendChild(f);
+    setTimeout(function(){if(f.parentNode)f.parentNode.removeChild(f);},55);
+  }
+  portrait.addEventListener("click",hardBurst);
+  burstBtn.addEventListener("click",hardBurst);
+
+  distortBtn.addEventListener("click",function(){
+    var on=!distortBtn.classList.contains("hot");
+    setDistort(on);
+    chaos=on?7:1;
+    if(!on&&!frozen)setBurstText();
+  });
+
+  window.addEventListener("keydown",function(e){
+    if(e.code==="Space"){
+      e.preventDefault();
+      if(e.repeat)return;
+      frozen=!frozen;
+      document.body.classList.toggle("frozen",frozen);
+      if(frozen){portrait.style.setProperty("--dx","0px");portrait.style.setProperty("--dy","0px");}
+      setBurstText();
+    }
+  });
+})();
+</script>
+</body>
+</html>

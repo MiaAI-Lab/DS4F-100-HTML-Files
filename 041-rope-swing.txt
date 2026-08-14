@@ -1,0 +1,5 @@
+TITLE: Rope Swing — Sunset Playground
+PROMPT: Create a child's playground at sunset: click the jungle-gym bar to hang a rope of real verlet-chain physics, drag the pointer to pump energy into the swing, and release to let the little silhouette figure go flying with a red scarf and afterimage trail. Sky must be a peach-to-lavender-to-dusk gradient with a soft glowing sun, a dark grass band on the horizon, and wind-blown leaves. Playful rounded caption at the bottom; keep the whole scene responsive to window resize.
+DESCRIPTION: A wistful, storybook playground moment — warm sunset colors, a tiny figure swinging, and physics that feel warm and playful rather than stiff. For anyone craving a bit of childlike freedom in a browser tab: grab, pump, fly.
+TECHNIQUES: verlet constraint solving, pendulum energy pumping, silhouette figure from simple shapes, high-speed afterimage, gradient sky and sun glow via CSS, parallax leaves with wind gust
+INTERACTION: click the bar to hang a rope (double-click for a random length), drag to pump energy, release lets the figure arc off and the rope fades

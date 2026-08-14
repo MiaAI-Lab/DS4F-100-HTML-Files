@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BRUTAL — POSTER COLLECTION — 005</title>
+<style>
+:root{
+  --bone:#f2ede3;
+  --black:#111111;
+  --orange:#ff4f00;
+  --cobalt:#1d4ed8;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  background:var(--bone);
+  color:var(--black);
+  font-family:Helvetica,Arial,Helvetica,sans-serif;
+}
+::selection{background:var(--black);color:var(--bone);}
+
+/* ---------- ticker bar ---------- */
+.ticker{
+  background:var(--black);color:var(--bone);
+  overflow:hidden;white-space:nowrap;
+  padding:.55em 0;
+  font-size:clamp(.75rem,1.8vw,1rem);
+  letter-spacing:.22em;text-transform:uppercase;
+  border-bottom:4px solid var(--black);
+}
+.ticker #tick{display:inline-block;animation:marq 22s linear infinite;}
+.ticker b{color:var(--orange);font-weight:700;}
+@keyframes marq{from{transform:translateX(0);}to{transform:translateX(-50%);}}
+
+/* ---------- header ---------- */
+.head{
+  display:flex;justify-content:space-between;align-items:flex-end;
+  flex-wrap:wrap;gap:12px;
+  padding:clamp(18px,4vw,44px) clamp(16px,4vw,56px) clamp(6px,2vw,16px);
+}
+.head h1{font-size:clamp(2rem,7.5vw,4.5rem);font-weight:900;letter-spacing:-.01em;text-transform:uppercase;}
+.head .year{font-size:clamp(.7rem,1.5vw,.9rem);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.2em;background:var(--cobalt);color:var(--bone);padding:6px 10px;transform:rotate(-2deg);}
+.headline-line{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:0 clamp(16px,4vw,56px);font-size:clamp(.65rem,1.3vw,.8rem);letter-spacing:.22em;text-transform:uppercase;color:rgba(17,17,17,.7);}
+
+/* ---------- poster grid ---------- */
+.grid{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:clamp(26px,5vw,60px);
+  padding:clamp(28px,5vw,70px) clamp(16px,4vw,56px);
+}
+@media (max-width:1000px){.grid{grid-template-columns:repeat(2,1fr);}}
+@media (max-width:640px){.grid{grid-template-columns:1fr;}}
+
+.card{
+  position:relative;
+  border:4px solid var(--black);
+  box-shadow:8px 8px 0 var(--black);
+  background:var(--bone);
+  aspect-ratio:3/4;
+  display:flex;flex-direction:column;
+  padding:16px;
+  cursor:pointer;
+  transition:transform .12s ease, box-shadow .12s ease;
+  transform:rotate(0deg);
+  overflow:visible;
+}
+.card:nth-child(odd){transform:rotate(1.6deg);}
+.card:nth-child(even){transform:rotate(-1.8deg);}
+.card:hover{
+  transform:rotate(0deg) translate(4px,4px) !important;
+  box-shadow:4px 4px 0 var(--black);
+  animation:jitter .18s steps(2) infinite;
+}
+@keyframes jitter{
+  0%{margin-left:0;}
+  50%{margin-left:2px;}
+  100%{margin-left:0;}
+}
+
+/* card interior */
+.card .num{font-size:clamp(.7rem,1.5vw,.9rem);letter-spacing:.3em;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+.card .title{
+  font-size:clamp(1.7rem,6vw,3.4rem);
+  font-weight:900;line-height:.92;text-transform:uppercase;
+  margin-top:auto;margin-bottom:6px;letter-spacing:-.02em;
+}
+.card .meta{font-size:clamp(.65rem,1.2vw,.78rem);letter-spacing:.16em;text-transform:uppercase;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;display:flex;justify-content:space-between;}
+.card .price{font-size:clamp(1rem,2.2vw,1.4rem);font-weight:900;}
+
+/* sticker label */
+.stick{
+  position:absolute;top:-14px;left:-18px;
+  background:var(--cobalt);color:var(--bone);
+  font-size:clamp(.6rem,1.2vw,.8rem);letter-spacing:.18em;text-transform:uppercase;
+  padding:4px 10px;
+  transform:rotate(-7deg);
+  box-shadow:4px 4px 0 var(--black);
+  border:2px solid var(--black);
+}
+.stick.b{background:var(--orange);color:var(--bone);left:auto;right:-18px;top:auto;bottom:-14px;transform:rotate(6deg);}
+
+/* SOLD OUT stamp */
+.stamp{
+  position:absolute;top:28%;left:50%;transform:translate(-50%,-50%) rotate(-12deg);
+  border:3px dashed var(--orange);
+  color:var(--orange);
+  font-weight:900;font-size:clamp(.9rem,2.4vw,1.35rem);letter-spacing:.12em;
+  padding:.3em .8em;text-transform:uppercase;white-space:nowrap;
+  transition:transform .3s ease;
+  background:rgba(242,237,227,.0);
+}
+.card:hover .stamp{transform:translate(-50%,-50%) rotate(0deg) scale(1.06);border-style:solid;}
+
+/* theme variants */
+.theme-black{background:var(--black);color:var(--bone);}
+.theme-black .price{color:var(--orange);}
+.theme-orange{background:var(--orange);color:var(--bone);}
+.theme-orange .price{color:var(--black);}
+.theme-cobalt{background:var(--cobalt);color:var(--bone);}
+.theme-cobalt .price{color:var(--bone);}
+
+/* ---------- modal ---------- */
+.overlay{
+  position:fixed;inset:0;z-index:20;
+  background:rgba(17,17,17,.92);
+  display:none;place-items:center;padding:20px;
+}
+.overlay.open{display:grid;}
+.modal{
+  background:var(--bone);color:var(--black);
+  border:6px solid var(--black);
+  box-shadow:14px 14px 0 var(--black);
+  max-width:min(820px,96vw);max-height:92vh;overflow:auto;
+  padding:clamp(24px,5vw,56px);
+  position:relative;
+  animation:zoom .4s cubic-bezier(.18,.89,.32,1.28) both;
+}
+@keyframes zoom{from{transform:scale(.9);opacity:0;}to{transform:scale(1);opacity:1;}}
+.close{
+  position:fixed;top:18px;right:18px;
+  width:52px;height:52px;line-height:44px;text-align:center;
+  border:4px solid var(--black);background:var(--bone);color:var(--black);
+  font-size:1.5rem;font-weight:900;cursor:pointer;
+  box-shadow:6px 6px 0 var(--black);
+  transition:transform .15s ease;
+  z-index:21;
+}
+.close:hover{transform:translate(3px,3px);box-shadow:3px 3px 0 var(--black);}
+.modal .m-tag{display:inline-block;background:var(--orange);color:var(--bone);font-size:clamp(.65rem,1.2vw,.8rem);letter-spacing:.22em;text-transform:uppercase;padding:6px 12px;transform:rotate(-3deg);margin-bottom:18px;}
+.modal h2{font-size:clamp(2rem,9vw,5rem);font-weight:900;line-height:.95;text-transform:uppercase;letter-spacing:-.02em;margin-bottom:18px;}
+.modal p{font-size:clamp(1rem,2.4vw,1.2rem);margin-bottom:22px;max-width:56ch;line-height:1.5;}
+.modal .rows{display:flex;flex-wrap:wrap;gap:26px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.1em;font-size:clamp(.68rem,1.4vw,.85rem);text-transform:uppercase;}
+.modal .rows div{border-top:3px solid var(--black);padding-top:8px;}
+.modal .rows b{display:block;font-size:clamp(.9rem,2vw,1.15rem);}
+.modal .buy{
+  margin-top:22px;background:var(--black);color:var(--bone);
+  border:none;padding:16px 28px;font:inherit;font-weight:900;
+  letter-spacing:.18em;text-transform:uppercase;cursor:pointer;
+  box-shadow:6px 6px 0 var(--orange);
+  transition:transform .12s ease, box-shadow .12s ease;
+}
+.modal .buy:hover{transform:translate(4px,4px);box-shadow:2px 2px 0 var(--orange);}
+</style>
+</head>
+<body>
+
+<div class="ticker" aria-hidden="true">
+  <span id="tick"></span>
+</div>
+
+<header class="head">
+  <h1>Brutal<span style="color:var(--orange);">.</span>Posters</h1>
+  <span class="year">Vol.05 / 2026</span>
+</header>
+<div class="headline">— 6 posters · no frills · all attitude —</div>
+
+<main class="grid" id="grid"></main>
+<div id="posterData" hidden></div>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" hidden>
+  <button class="close" id="closeBtn" aria-label="close">X</button>
+  <div class="modal" id="modal"></div>
+</div>
+
+<script>
+(function(){"use strict";
+  var DATA=[
+    {num:"01",title:"NO\nSLEEP",sub:"TECHNO NIGHT",price:"19",theme:"black",
+     tag:"SOLD OUT",desc:"A loud, minimal poster built for sweaty warehouses. Type stack does the talking — no imagery, no mercy.",
+     details:{out:"Poster Series",ink:"Offset print",size:"50×70 cm",run:"150 copies"}},
+    {num:"02",title:"BLOOD\nORANGE",sub:"CITRUS PROTEST",price:"25",theme:"orange",
+     tag:"STILL HOT",desc:"Grocery-store propaganda in safety orange. Read it twice, shout it once.",
+     details:{out:"Poster Series",ink:"Screen print",size:"50×70 cm",run:"200 copies"}},
+    {num:"03",title:"RAW\nENERGY",sub:"CITY STATE",price:"18",theme:"cobalt",
+     tag:"FRESH",desc:"Cobalt calm over an anxious grid. Built for waiting rooms that deserve better.",
+     details:{out:"Poster Series",ink:"Digital print",size:"50×70 cm",run:"∞ copies"}},
+    {num:"04",title:"MAXIMUM\nEXPOSURE",sub:"NO FINE PRINT",price:"30",theme:"bone",
+     tag:"ON SALE",desc:"Bone paper, dead-black borders. The anti-luxury luxury item for the studio wall.",
+     details:{out:"Poster Series",ink:"Letterpress",size:"70×100 cm",run:"90 copies"}},
+    {num:"05",title:"PROTEST\nPROPERLY",sub:"RAISE HELL",price:"22",theme:"orange",
+     tag:"RARE",desc:"A sign for the march, printed with respect for chaos. Fold corner, carry it.",
+     details:{out:"Poster Series",ink:"Screen print",size:"50×70 cm",run:"120 copies"}},
+    {num:"06",title:"LOUD &amp;\nCLEAR",sub:"FINAL CALL",price:"15",theme:"cobalt",
+     tag:"LAST",desc:"The closer. Every gallery needs exactly one poster that yells.",
+     details:{out:"Poster Series",ink:"Riso duplex",size:"50×70 cm",run:"3 colours"}}
+  ];
+
+  var grid=document.getElementById('grid');
+  DATA.forEach(function(d,i){
+    var card=document.createElement('article');
+    card.className='card theme-'+d.theme;
+    card.tabIndex=0;
+    card.setAttribute('role','button');
+    card.innerHTML=
+      '<div class="num">N°'+d.num+'</div>'+
+      '<div class="title">'+d.title.replace(/\n/g,'<br>')+'</div>'+
+      '<div class="meta"><span>'+d.sub+'</span></div>'+
+      '<div class="price">€'+d.price+'</div>'+
+      '<div class="stick">Limited</div>'+
+      '<div class="stick b">2026</div>'+
+      '<div class="stamp">'+d.tag+'</div>';
+
+    function openPoster(){
+      document.getElementById('overlay').hidden=false;
+      document.getElementById('overlay').classList.add('open');
+      var d=DATA[i];
+      var html=
+        '<span class="m-tag">Poster N°'+d.num+' — '+d.tag+'</span>'+
+        '<h2>'+d.title.replace(/\n/g,'<br>')+'</h2>'+
+        '<p>'+d.desc+'</p>'+
+        '<div class="rows">'+
+          '<div><b>'+d.details.out+'</b>ink/surface</div>'+
+          '<div><b>'+d.details.ink+'</b>technique</div>'+
+          '<div><b>'+d.details.size+'</b>format</div>'+
+          '<div><b>'+d.details.run+'</b>print run</div>'+
+        '</div>'+
+        '<button class="buy" onclick="document.getElementById(\'overlay\').classList.remove(\'open\')">Grab it</button>';
+      document.getElementById('modal').innerHTML=html;
+    }
+    card.addEventListener('click',openPoster);
+    card.addEventListener('keydown',function(e){if(e.key==='Enter')openPoster();});
+    grid.appendChild(card);
+  });
+
+  var overlay=document.getElementById('overlay');
+  var closeBtn=document.getElementById('closeBtn');
+  function closeAll(){overlay.classList.remove('open');overlay.hidden=true;}
+  closeBtn.addEventListener('click',closeAll);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeAll();});
+  overlay.addEventListener('click',function(e){if(e.target===overlay)closeAll();});
+
+  // ticker fill — duplicate content until the track is at least 2x viewport wide;
+  // the -50% marquee keyframe then loops seamlessly. Doubling is monotonic and
+  // guarded so this can never spin forever.
+  var tick=document.getElementById('tick');
+  function fill(){
+    var unit='BRUTAL POSTER COLLECTION <b>/</b> ';
+    tick.innerHTML='<span>'+unit+'</span>';
+    var guard=0;
+    while(tick.scrollWidth<window.innerWidth*2 && guard<16){
+      tick.innerHTML+=tick.innerHTML; // double the track
+      guard++;
+    }
+  }
+  fill();
+  window.addEventListener('resize',fill);
+})();
+</script>
+</body>
+</html>

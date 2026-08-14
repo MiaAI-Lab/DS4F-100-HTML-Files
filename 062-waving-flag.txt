@@ -1,0 +1,5 @@
+TITLE: Waving Flag
+PROMPT: Build a physics-real flag on a pole against a bright sky gradient (#bfe0ff → #f6c8a0). Simulate the cloth as a verlet grid with springs and wind forcing, and draw the abstract emblem (gold sun-disc) as part of the warped cloth texture so it stretches with the weave. Shade each facet by its normal. Scarlet #c8102e field, gold #ffd700 emblem, silver pole, ground band, drifting clouds. Click = gust burst, drag = wind direction, wind slider.
+DESCRIPTION: A mini cloth simulation framed as a serene garden-flag scene — the kind of tiny physical toy a designer bookmarks. The flag's gold sun-disc pattern deforms convincingly with every gust, its hemline catching the light. Educational physics wrapped in a pleasant diorama.
+TECHNIQUES: verlet cloth grid with spring constraints, UV-warped texture mapping for the emblem, per-facet normal shading, sinusoidal wind field, gust impulse propagation, CSS sky/clouds/ground and pole
+INTERACTION: click = gust swell (impulse on nearest node), drag = wind direction, wind strength slider, flag shadow follows the fold live

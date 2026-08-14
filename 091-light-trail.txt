@@ -1,0 +1,26 @@
+TITLE: Light Trail
+PROMPT: Design a full-screen light-painting studio. A dark room of pure void
+(#05050a) in which the cursor becomes a luminous pen with a soft radial glow
+and a gentle, eased trailing lag. Drag to paint strokes that persist like a
+long-exposure photograph and fade according to an exposure slider. Provide a
+mono HUD toolbar with hue, brush size and exposure decay sliders, an
+auto-spirograph toggle that draws evolving circular-harmonic patterns, ew clear
+button, and a flash-expose key (space) that momentarily halts decay and pulses
+a brief reveal so hidden trails surface. Drifting sparkle motes add atmosphere;
+a hue-tinted reticle ring with crosshair marks the pen tip. Additive blending
+throughout, DPR-aware canvas with resize handler, responsive toolbar at small
+widths, keyboard hints. Art direction: analogue long exposure, digital.
+DESCRIPTION: A quiet dark room where the visitor becomes the photographer of
+light. Intended for people who love the slow craft of long-exposure
+photography reimagined as an instrument — hobbyists and digital artists who
+find joy in drawing with glow and watching trails breathe in and out of
+existence. Calm, focused, meditative: the void keeps the eye on the luminous
+marks. A small mono caption explains the gestures and an unobtrusive rail
+carries the controls; the whole piece renders offline in a single file.
+TECHNIQUES: additive canvas strokes ('lighter'), radial-gradient brush glow,
+exponential exposure decay via destination-out fade, eased pen lag, spirograph
+auto-draw, cursor reticle UI, DPR-aware canvas, sparkle drift particles
+INTERACTION: drag paints with the chosen hue and brush; sliders retune hue,
+brush size and exposure fade; Auto toggle engages the spirograph; Clear wipes
+the canvas; Space triggers a flash-expose that halts decay and reveals trails;
+works with touch as well as mouse.

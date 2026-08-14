@@ -1,0 +1,5 @@
+TITLE: Elastic Trail — Ribbon Physics
+PROMPT: Build a full-screen minimal page where the cursor leaves a ribbon that behaves like a stretched elastic band: a long chain of points chasing the cursor with spring stiffness and damper overshoot, drawn as a tapering iridescent gradient ribbon (violet to magenta to orange). Snap tiny sparks on sharp directional reversals. Click emits a shockwave ring that clears a hole through the trail; scroll changes ribbon thickness. Thin sans hint text centered, mono FPS + trail-length meter in the corner. Dark background, composite 'lighter' for glow.
+DESCRIPTION: A tactile physics toy — the ribbon is alive, it lags, whips, over-rotates and snaps. Calm, minimal, hypnotic to play with. For anyone who enjoys precise, satisfying cursor feedback.
+TECHNIQUES: spring-damper point chain, catmull-rom ribbon with varying width, sparks on angle-reversal threshold, composite 'lighter', shockwave hole clearing
+INTERACTION: move = elastic trail, click = shockwave ring that punches through the trail, scrollwheel = ribbon thickness

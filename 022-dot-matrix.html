@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>022 Dot Matrix — each dot is a decision</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:#f5f1e8;color:#111;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.sk{position:fixed;z-index:5}
+#brand{top:18px;left:22px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#111;font-weight:700}
+#brand span{color:#d6410f;margin-right:8px}
+#cap{bottom:22px;left:50%;transform:translateX(-50%);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:rgba(17,17,17,.55);text-align:center;line-height:1.9;pointer-events:none;white-space:nowrap}
+#cap b{font-weight:700;color:rgba(17,17,17,.8)}
+#hint{top:50%;right:22px;transform:translateY(-50%);writing-mode:vertical-rl;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:rgba(17,17,17,.4)}
+#word{position:fixed;top:34px;left:50%;transform:translateX(-50%);z-index:6;background:transparent;border:none;border-bottom:2px solid rgba(17,17,17,.8);outline:none;color:#111;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-weight:800;font-size:clamp(22px,4vw,40px);letter-spacing:.02em;text-align:center;padding:4px 10px;min-width:min(78vw,520px)}
+#word::placeholder{color:rgba(17,17,17,.28);font-weight:700}
+#word:focus{border-bottom-color:#d6410f}
+#btnJitter{top:18px;right:20px;z-index:6;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#111;background:transparent;border:1.5px solid rgba(17,17,17,.8);border-radius:99px;padding:7px 14px;cursor:pointer;transition:all .18s ease}
+#btnJitter:hover{border-color:#d6410f;color:#d6410f}
+#btnJitter.on{background:#111;color:#f5f1e8;border-color:#111}
+::selection{background:#d6410f;color:#f5f1e8}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="brand" class="sk"><span>◦</span>DOT·MATRIX</div>
+<button id="btnJitter" class="sk" type="button">jitter on</button>
+<input id="word" type="text" value="HELLO" maxlength="24" spellcheck="false" autocomplete="off" aria-label="type your word">
+<div id="cap" class="sk"><b>type</b> — the canvas redraws · <b>hover</b> — dots flare · <b>double-click</b> — save png</div>
+<div id="hint" class="sk">each dot is a decision</div>
+<script>
+(() => {
+"use strict";
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const input = document.getElementById('word');
+const btnJitter = document.getElementById('btnJitter');
+let W = 0, H = 0, DPR = 1;
+let dots = [];
+let ripples = [];
+let hoverId = -1;
+let jitter = false, jitterTick = 0;
+let lastKeyAt = performance.now();
+const INK = '#111';
+const OXIDE = '#d6410f';
+const BONE = '#f5f1e8';
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  rebuild(true);
+}
+
+function renderGlyph(word) {
+  const fs = 420;
+  const ow = 2400, oh = 900;
+  const off = document.createElement('canvas');
+  off.width = ow; off.height = oh;
+  const o = off.getContext('2d');
+  o.font = '900 ' + fs + 'px system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+  o.textAlign = 'center';
+  o.textBaseline = 'middle';
+  o.fillStyle = '#000';
+  o.fillText(word, ow / 2, oh / 2);
+  const img = o.getImageData(0, 0, ow, oh).data;
+  let G = 8;
+  let pts = [];
+  for (let tries = 0; tries < 12; tries++) {
+    pts = [];
+    for (let y = 0; y < oh; y += G) {
+      for (let x = 0; x < ow; x += G) {
+        const a = img[(y * ow + x) * 4 + 3];
+        if (a > 24) pts.push({ x, y, a });
+      }
+    }
+    if (pts.length <= 1500 || G >= 40) break;
+    G += 3;
+  }
+  // bounding box of samples
+  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+  }
+  const w = Math.max(1, maxX - minX + G), h = Math.max(1, maxY - minY + G);
+  const scale = Math.min(W * 0.9 / w, H * 0.55 / h, 6);
+  const cx = W / 2, cy = H * 0.56;
+  const prev = dots;
+  const arr = pts.map((p, i) => {
+    const tx = cx + (p.x - (minX + maxX) / 2) * scale;
+    const ty = cy + (p.y - (minY + maxY) / 2) * scale;
+    const tr = Math.max(1.4, G * scale * 0.5);
+    const spawn = prev[i] ? { x: prev[i].x, y: prev[i].y, vx: prev[i].vx, vy: prev[i].vy } : null;
+    let sx, sy;
+    if (spawn) { sx = spawn.x; sy = spawn.y; }
+    else { const ang = Math.random() * 6.283; const d = 30 + Math.random() * 60; sx = tx + Math.cos(ang) * d; sy = ty + Math.sin(ang) * d; }
+    return {
+      tx, ty, tr,
+      x: sx, y: sy,
+      vx: spawn ? spawn.vx * 0.3 : 0,
+      vy: spawn ? spawn.vy * 0.3 : 0,
+      ph: Math.random() * 6.283,
+      k: 0.085 + Math.random() * 0.04,
+      jx: 0, jy: 0,
+      live: true
+    };
+  });
+  dots = arr;
+  void img;
+}
+
+function rebuild(fromResize) {
+  const word = input.value.trim() || '·';
+  if (!fromResize && dots.length && word === lastWord) return;
+  lastWord = word;
+  renderGlyph(word);
+}
+let lastWord = '';
+
+function update(now) {
+  const loop = jitter && now - jitterTick > 110;
+  if (loop) {
+    jitterTick = now;
+    for (const d of dots) { d.jx = (Math.random() - 0.5) * d.tr * 1.6; d.jy = (Math.random() - 0.5) * d.tr * 1.6; }
+  }
+  for (const d of dots) {
+    const k = d.k;
+    d.vx += ((d.tx + d.jx) - d.x) * k;
+    d.vy += ((d.ty + d.jy) - d.y) * k;
+    d.vx *= 0.8; d.vy *= 0.8;
+    d.x += d.vx; d.y += d.vy;
+  }
+}
+
+function draw(now) {
+  ctx.clearRect(0, 0, W, H);
+  // faint baseline grid for craft
+  ctx.strokeStyle = 'rgba(17,17,17,.04)';
+  ctx.lineWidth = 1;
+  const step = 24;
+  for (let x = 0; x < W; x += step) { ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += step) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); ctx.stroke(); }
+
+  for (let i = 0; i < dots.length; i++) {
+    const d = dots[i];
+    let r = d.tr * (1 + 0.06 * Math.sin(now / 500 + d.ph));
+    let fill = INK;
+    if (i === hoverId) { r = d.tr * 1.75; fill = OXIDE; }
+    // ripple influence
+    let bulge = 0;
+    for (let ri = 0; ri < ripples.length; ri++) {
+      const rip = ripples[ri];
+      const td = (now - rip.t) / 480;
+      if (td > 1) { ripples.splice(ri, 1); ri--; continue; }
+      const dist = Math.hypot(d.x - rip.x, d.y - rip.y);
+      const R = rip.R;
+      if (dist < R) bulge = Math.max(bulge, (1 - td) * (1 - dist / R));
+    }
+    if (bulge > 0) r = d.tr * (1 + bulge * 1.5);
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, r, 0, 6.2832);
+    ctx.fill();
+  }
+
+  ripples = ripples.filter(rip => (now - rip.t) < 480);
+}
+
+function loop(now) {
+  update(now);
+  draw(now);
+  requestAnimationFrame(loop);
+}
+
+// pointer
+function pos(e) {
+  const r = cv.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+let lastHover = -1;
+cv.addEventListener('pointermove', e => {
+  const p = pos(e);
+  let best = -1, bd = 9999;
+  const reach = 34;
+  for (let i = 0; i < dots.length; i++) {
+    const d = dots[i];
+    const dist = Math.hypot(d.x - p.x, d.y - p.y);
+    if (dist < reach && dist < bd) { bd = dist; best = i; }
+  }
+  hoverId = best;
+  if (best !== lastHover) {
+    if (best >= 0) {
+      const d = dots[best];
+      ripples.push({ x: d.x, y: d.y, t: performance.now(), R: Math.min(W * 0.5, 240) });
+      if (ripples.length > 12) ripples.shift();
+    }
+    lastHover = best;
+  }
+  cv.style.cursor = best >= 0 ? 'pointer' : 'crosshair';
+});
+
+cv.addEventListener('dblclick', e => {
+  const out = document.createElement('canvas');
+  out.width = W * 2; out.height = H * 2;
+  const o = out.getContext('2d');
+  o.scale(2, 2);
+  o.fillStyle = BONE;
+  o.fillRect(0, 0, W, H);
+  o.fillStyle = INK;
+  for (const d of dots) { o.beginPath(); o.arc(d.x, d.y, d.tr, 0, 6.2832); o.fill(); }
+  const a = document.createElement('a');
+  a.download = 'dot-matrix.png';
+  a.href = out.toDataURL('image/png');
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+});
+
+btnJitter.addEventListener('click', () => {
+  jitter = !jitter;
+  btnJitter.textContent = jitter ? 'jitter off' : 'jitter on';
+  btnJitter.classList.toggle('on', jitter);
+  if (!jitter) for (const d of dots) { d.jx = 0; d.jy = 0; }
+});
+
+input.addEventListener('input', () => { lastKeyAt = performance.now(); rebuild(false); });
+input.focus();
+
+window.addEventListener('resize', resize);
+resize();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

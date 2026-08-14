@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>062 · Waving Flag</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden}
+  body{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    background:linear-gradient(175deg,#bfe0ff 0%,#d4ecfd 38%,#f6c8a0 100%);
+    color:#31322f;
+  }
+  /* drifting cloud layers */
+  .cloud{position:absolute;background:#fff;opacity:.85;filter:blur(2px);
+    border-radius:999px;pointer-events:none}
+  .c1{width:190px;height:26px;top:12%;left:-10%;animation:drift 46s linear infinite}
+  .c2{width:120px;height:18px;top:20%;left:-15%;opacity:.7;animation:drift 34s linear infinite}
+  .c3{width:150px;height:22px;top:6%;left:-20%;opacity:.9;animation:drift 55s linear infinite}
+  .c4{width:90px;height:14px;top:26%;left:-8%;opacity:.6;animation:drift 28s linear infinite}
+  @keyframes drift{from{transform:translateX(0)}to{transform:translateX(160vw)}}
+
+  .ground{
+    position:fixed;left:0;right:0;bottom:0;height:16%;
+    background:linear-gradient(180deg,#d9a86c 0%,#b98a52 100%);
+    box-shadow:0 -4px 30px rgba(120,80,30,.25);
+  }
+  .ground::before{content:'';position:absolute;top:0;left:0;right:0;height:5px;
+    background:linear-gradient(180deg,rgba(255,244,214,.9),transparent);}
+
+  /* the pole */
+  .pole{
+    position:fixed;left:clamp(10vw,17vw,360px);bottom:16%;
+    width:12px;top:9%;
+    background:linear-gradient(90deg,#9ba2ab 0%,#e9eef2 45%,#7f878f 55%,#c3cbd2 100%);
+    border-radius:6px;
+    box-shadow:3px 4px 10px rgba(80,60,40,.25);
+  }
+  .finial{position:absolute;left:50%;top:-14px;transform:translateX(-50%);
+    width:20px;height:20px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#fff,#9ba2ab 70%);}
+
+  .flagwrap{position:fixed;top:clamp(40px,13%,110px);left:calc(clamp(10vw,17vw,360px) + 16px);}
+  #flag{display:block;width:min(46vw,440px);height:auto;cursor:crosshair}
+
+  /* soft cloth shadow stretching on the ground */
+  #clothshadow{
+    position:fixed;pointer-events:none;border-radius:50%;
+    background:radial-gradient(50% 50% at 50% 50%,rgba(90,60,20,.35),transparent 70%);
+    left:min(10vw,90px);bottom:4%;width:38vw;height:34px;
+    filter:blur(3px);
+  }
+
+  .caption{
+    position:fixed;left:50%;bottom:16px;transform:translateX(-50%);
+    font-size:clamp(10px,1.3vw,13px);letter-spacing:.34em;text-transform:uppercase;
+    color:#4a4034;text-shadow:0 1px 0 rgba(255,255,255,.55);white-space:nowrap;
+    pointer-events:none;
+  }
+  .controls{
+    position:fixed;right:clamp(14px,3vw,36px);top:clamp(14px,3vh,30px);
+    display:flex;flex-direction:column;align-items:flex-end;gap:10px;
+    font-size:11px;letter-spacing:.18em;color:#4a4034;
+  }
+  .controls label{display:flex;align-items:center;gap:8px;cursor:pointer;
+    background:rgba(255,255,255,.45);padding:6px 12px;border-radius:20px;
+    border:1px solid rgba(150,120,70,.25);backdrop-filter:blur(2px);
+    transition:background .25s;}
+  .controls label:hover{background:rgba(255,255,255,.75)}
+  .controls input[type=range]{width:120px;accent-color:#c8102e}
+</style>
+</head>
+<body>
+<div class="cloud c1"></div><div class="cloud c2"></div>
+<div class="cloud c3"></div><div class="cloud c4"></div>
+<div class="ground"></div>
+<div class="pole"><div class="finial"></div></div>
+<div class="flagwrap"><canvas id="flag" width="460" height="280"></canvas></div>
+<div id="clothshadow"></div>
+<div class="caption">STANDARD&nbsp;·&nbsp;wave in silence</div>
+<div class="controls">
+  <label>wind <input id="wind" type="range" min="0" max="100" value="35"></label>
+</div>
+<script>
+(function(){
+  'use strict';
+  var canvas=document.getElementById('flag');
+  var ctx=canvas.getContext('2d');
+  var CW=canvas.width, CH=canvas.height;
+
+  /* ---------------- verlet cloth ---------------- */
+  var COLS=15, ROWS=9, S=26;
+  var ox=(CW-(COLS-1)*S)/2;         // keep flag centered in canvas
+  var nx=(CH-(ROWS-1)*S)/2;
+  var pts=[];
+  for(var r=0;r<ROWS;r++){
+    for(var c=0;c<COLS;c++){
+      var restx=ox+c*S, resty=nx+r*S;
+      var pinned=(c===0);
+      pts.push({x:restx,y:resty,px:restx,py:resty,z:0,
+                pinned:pinned,restx:restx,resty:resty});
+    }
+  }
+  function at(c,r){return pts[r*COLS+c];}
+
+  var windVal=0.35;
+  var gust=0, gustDir=1;
+  var dragWind={x:0,y:0,active:false};
+  var time=0;
+
+  function sim(dt){
+    var accel=dt*dt*2200;
+    // wind field: base sine + gust + drag wind
+    var strength=windVal+(gust>0?gust*1.6:0);
+    for(var i=0;i<pts.length;i++){
+      var p=pts[i];
+      if(p.pinned){p.x=p.restx;p.y=p.resty;continue;}
+      if(dragWind.active){p.x+=dragWind.x*dt*dt*2200;p.y+=dragWind.y*dt*dt*2200;}
+      var wave=Math.sin(time*2.1+p.resty*0.02)*0.9+Math.sin(time*3.3+p.restx*0.03)*0.6;
+      var ax=strength*(0.55+0.45*Math.sin(time*1.7+p.resty*0.05))*8+wave*strength*6;
+      if(dragWind.active){ax+=dragWind.x*60;}
+      // gravity tiny so flag sinks naturally
+      var ay=dt*dt*220*0.18;
+      var nxp=p.x+(p.x-p.px)*0.985+ax*accel;
+      var nyp=p.y+(p.y-p.py)*0.985+ay*accel;
+      p.px=p.x;p.py=p.y;p.x=nxp;p.y=nyp;
+    }
+    // constrain: 3 relax passes
+    for(var pass=0;pass<3;pass++){
+      // structural horizontal + vertical
+      for(r=0;r<ROWS;r++)for(var c=0;c<COLS-1;c++){
+        var a=at(c,r),b=at(c+1,r);
+        relax(a,b,S);
+      }
+      for(c=0;c<COLS;c++)for(r=0;r<ROWS-1;r++){
+        var a2=at(c,r),b2=at(c,r+1);
+        relax(a2,b2,S);
+      }
+      // light shear for fabric twist
+      for(r=0;r<ROWS-1;r++)for(c=0;c<COLS-1;c++){
+        relax(at(c,r),at(c+1,r+1),S*1.42);
+        relax(at(c+1,r),at(c,r+1),S*1.42);
+      }
+      // stick pinned nodes back
+    }
+    // re-smooth z from displacement (facets follow deformation)
+    for(i=0;i<pts.length;i++){
+      var q=pts[i];
+      q.z=(q.x-q.restx)*0.24+Math.sin(time*2.0+q.resty*0.03)*2.2*strength*3;
+    }
+  }
+  function relax(a,b,len){
+    var dx=b.x-a.x, dy=b.y-a.y;
+    var d=Math.sqrt(dx*dx+dy*dy);
+    if(d<0.0001) return;
+    var diff=(d-len)/d;
+    var offx=dx*0.5*diff, offy=dy*0.5*diff;
+    if(!a.pinned){a.x+=offx;a.y+=offy;}
+    if(!b.pinned){b.x-=offx;b.y-=offy;}
+  }
+
+  /* ---------------- cloth texture by UV ---------------- */
+  var CRI=[200,16,46];     // crimson field #c8102e
+  var GOLD=[255,215,0];    // #ffd700 emblem
+  function texture(u,v,out){
+    var hoist=u<0.055;
+    var dx=u-0.42, dy=v-0.5, d=Math.sqrt(dx*dx+dy*dy);
+    if(hoist){out[0]=158;out[1]=13,out[2]=40;return;}
+    if(d<0.27){
+      var ang=Math.atan2(dy,dx);
+      if(d>0.21){
+        var ray=Math.cos(ang*12);
+        if(ray>0.6){out[0]=255;out[1]=236,out[2]=120;return;}
+      }
+      if(d>0.195&&d<0.215){out[0]=255;out[1]=228,out[2]=80;return;}
+      out[0]=GOLD[0];out[1]=GOLD[1];out[2]=GOLD[2];
+      return;
+    }
+    // subtle sheen bands across the field
+    var sheen=Math.sin(v*3.14159*2)*7;
+    out[0]=CRI[0]+sheen;out[1]=CRI[1]+sheen*0.4;out[2]=CRI[2]+sheen;
+  }
+
+  /* ---------------- render ---------------- */
+  var light={x:0.55,y:-0.7,z:0.75};
+  function shadeQuad(a,b,c,d){
+    // facet normal from finite differences of z over the quad's own uv space
+    var ux=b.x-a.x, uy=b.y-a.y, uz=(b.z-a.z);
+    var vx=d.x-a.x, vy=d.y-a.y, vz=(d.z-a.z);
+    var nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+    var len=Math.sqrt(nx*nx+ny*ny+nz*nz)||1;
+    nx/=len;ny/=len;nz/=len;
+    var diff=nx*light.x+ny*light.y+nz*light.z;
+    var bright=0.62+0.55*Math.max(0,diff);
+    // sample texture at quad centres
+    var tu=( (a.u+b.u+c.u+d.u)/4 ), tv=((a.v+b.v+c.v+d.v)/4);
+    var col=[0,0,0];
+    texture(tu,tv,col);
+    return 'rgb('+Math.min(255,col[0]*bright)+','+Math.min(255,col[1]*bright)+','+Math.min(255,col[2]*bright)+')';
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,CW,CH);
+    for(var r=0;r<ROWS-1;r++){
+      for(var c=0;c<COLS-1;c++){
+        var p00=at(c,r),p10=at(c+1,r),p01=at(c,r+1),p11=at(c+1,r+1);
+        p00.u=c/(COLS-1);p00.v=r/(ROWS-1);
+        p10.u=(c+1)/(COLS-1);p10.v=r/(ROWS-1);
+        p01.u=c/(COLS-1);p01.v=(r+1)/(ROWS-1);
+        p11.u=(c+1)/(COLS-1);p11.v=(r+1)/(ROWS-1);
+        ctx.fillStyle=shadeQuad(p00,p10,p11,p01);
+        ctx.beginPath();
+        ctx.moveTo(p00.x,p00.y);
+        ctx.lineTo(p10.x,p10.y);
+        ctx.lineTo(p11.x,p11.y);
+        ctx.lineTo(p01.x,p01.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    // crisp hem line along the fly edge
+    ctx.strokeStyle='rgba(255,255,255,.14)';
+    ctx.lineWidth=1;
+    ctx.beginPath();
+    var top=at(COLS-1,0),bot=at(COLS-1,ROWS-1);
+    ctx.moveTo(top.x,top.y);
+    ctx.lineTo(bot.x,bot.y);
+    ctx.stroke();
+  }
+
+  /* ---------------- loop ---------------- */
+  var last=0;
+  function frame(ts){
+    var dt=Math.min(1/30,(ts-last)/1000||0.016);
+    last=ts;time+=dt;
+    gust*=Math.exp(-dt*1.4);
+    var sub=2;
+    for(var i=0;i<sub;i++) sim(dt/sub);
+    draw();
+    // ground shadow follows flag body
+    var ex=at(COLS-1,ROWS/2|0);
+    var sh=document.getElementById('clothshadow');
+    var wid=46+((ex.x-ox)+(COLS-2)*S)/CW*60;
+    sh.style.width='calc('+(Math.max(8,Math.min(60,wid*2.2)))+'vw)';
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* ---------------- interaction ---------------- */
+  canvas.addEventListener('pointerdown',function(e){
+    var rc=canvas.getBoundingClientRect();
+    var mx=(e.clientX-rc.left)/rc.width, my=(e.clientY-rc.top)/rc.height;
+    // hit a node near the click with a sharp impulse
+    var best=-1,bd=1e9;
+    for(var i=0;i<pts.length;i++){
+      var p=pts[i];
+      var d=(p.x/CW-mx)*(p.x/CW-mx)+(p.y/CH-my)*(p.y/CH-my);
+      if(d<bd){bd=d;best=i;}
+    }
+    if(best>=0&&!pts[best].pinned){
+      pts[best].x-= (pts[best].x/CW-mx)*4*S*0.5;
+      pts[best].y-= (pts[best].y/CH-my)*4*S*0.5;
+    }
+    gust=1;               // full gust swell ripples through constraints
+  });
+  canvas.addEventListener('pointermove',function(e){
+    if(e.buttons===1||e.buttons===2){
+      var rc=canvas.getBoundingClientRect();
+      if(e.movementX||e.movementY){
+        dragWind.active=true;
+        dragWind.x=(e.movementX/rc.width)*0.002;
+        dragWind.y=(e.movementY/rc.height)*0.002;
+      }
+    }
+  });
+  canvas.addEventListener('pointerup',function(){dragWind.active=false;});
+  document.getElementById('wind').addEventListener('input',function(e){
+    windVal=e.target.value/100;
+  });
+})();
+</script>
+</body>
+</html>

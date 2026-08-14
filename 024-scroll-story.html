@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>024 The Ascent — a scroll story</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:#29335f;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:#f5f0e6}
+#sc{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
+main.story{position:relative;height:600vh;z-index:1}
+.title{position:absolute;top:0;left:0;right:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
+.title h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:clamp(3rem,12vw,9rem);letter-spacing:.06em;color:#f5f0e6;text-shadow:0 4px 40px rgba(0,0,0,.5)}
+.title p{margin-top:18px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:rgba(245,240,230,.75)}
+.card{position:absolute;width:min(48vw,470px);margin-top:-120px;opacity:0;pointer-events:none;will-change:transform,opacity}
+.card.left{left:max(7vw,24px)}
+.card.right{right:max(7vw,24px)}
+.card .n{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.25em;color:#ffd98a;margin-bottom:16px}
+.card blockquote{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:clamp(1.35rem,3vw,2rem);line-height:1.5;color:#261a12}
+.card p{font-family:Georgia,"Times New Roman",serif;font-size:clamp(.95rem,1.5vw,1.05rem);line-height:1.7;color:#3a2c20;margin-top:14px}
+.panel{background:rgba(250,246,235,.92);border:1px solid rgba(40,30,20,.18);box-shadow:0 24px 60px rgba(0,0,0,.35);padding:34px 32px;border-radius:4px;backdrop-filter:blur(4px)}
+.finale{position:absolute;left:0;right:0;top:568vh;height:100vh;display:flex;align-items:flex-start;justify-content:center;text-align:center;pointer-events:none}
+.finale .inner{padding-top:16vh}
+.finale h2{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:clamp(2.6rem,8vw,6rem);letter-spacing:.1em;color:#ffe9c0;text-shadow:0 4px 50px rgba(255,200,120,.6)}
+.finale span{display:block;margin-top:16px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.35em;text-transform:uppercase;color:#ffe9c0}
+#rail{position:fixed;right:18px;top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:18px}
+#rail button{width:10px;height:10px;border-radius:50%;border:1px solid rgba(245,240,230,.6);background:transparent;cursor:pointer;transition:all .25s ease;font-size:0}
+#rail button:hover{border-color:#ffd98a;background:rgba(255,217,138,.6)}
+#rail button.on{background:#ffd98a;border-color:#ffd98a;box-shadow:0 0 12px rgba(255,217,138,.8)}
+#rail .fillbar{width:1px;height:46vh;background:rgba(245,240,230,.18);position:relative}
+#rail .fill{position:absolute;top:0;left:-1px;width:3px;background:#ffd98a;border-radius:2px}
+#meta{position:fixed;bottom:20px;left:24px;z-index:5;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;letter-spacing:.25em;text-transform:uppercase;color:rgba(245,240,230,.6)}
+#meta b{color:#ffd98a;font-weight:400}
+#km{position:fixed;bottom:20px;right:24px;z-index:5;text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;letter-spacing:.25em;color:rgba(245,240,230,.6);line-height:2;text-transform:uppercase}
+#km b{color:#ffd98a;font-weight:400}
+</style>
+</head>
+<body>
+<canvas id="sc"></canvas>
+<div id="rail" aria-label="waypoints">
+  <button data-o="0.02" type="button">0</button>
+  <button data-o="0.12" type="button">1</button>
+  <button data-o="0.32" type="button">2</button>
+  <button data-o="0.52" type="button">3</button>
+  <button data-o="0.72" type="button">4</button>
+  <button data-o="0.90" type="button" class="on">5</button>
+  <div class="fillbar"><div class="fill" id="railFill"></div></div>
+</div>
+<div id="meta">024 — THE ASCENT <b>·</b> a scroll story</div>
+<div id="km">summit <b id="kmAlt">0 m</b><br>progress <b id="kmPct">0%</b></div>
+
+<main class="story">
+  <header class="title">
+    <h1>THE ASCENT</h1>
+    <p>scroll to climb</p>
+  </header>
+
+  <section class="card left panel" data-o="0.12" style="top:96vh">
+    <div class="n">CAMP 01</div>
+    <blockquote>“We leave the valley floor as the last light fails.”</blockquote>
+    <p>Behind us, the afternoon is already a memory. Ahead, only a line of dark granite going up.</p>
+  </section>
+
+  <section class="card right panel" data-o="0.32" style="top:196vh">
+    <div class="n">CAMP 02</div>
+    <blockquote>“Night is a door. The mountain keeps its own hours.”</blockquote>
+    <p>The cold arrives not gradually but all at once, like a held breath finally released.</p>
+  </section>
+
+  <section class="card left panel" data-o="0.52" style="top:296vh">
+    <div class="n">CAMP 03</div>
+    <blockquote>“Stars, then wind, then snow. No one climbs alone.”</blockquote>
+    <p>Your lamp is a small coin of warmth. Around it, the dark is patient and enormous.</p>
+  </section>
+
+  <section class="card right panel" data-o="0.72" style="top:396vh">
+    <div class="n">CAMP 04</div>
+    <blockquote>“Pre-dawn: the world turns rose.”</blockquote>
+    <p>The ridge glows before the sun does. Everything below us is still asleep in indigo.</p>
+  </section>
+
+  <section class="card left panel" data-o="0.88" style="top:486vh">
+    <div class="n">CAMP 05</div>
+    <blockquote>“Above the clouds, light returns to the world.”</blockquote>
+    <p>We have crossed the weather. From here the earth is a cloud-sea, and we are its island.</p>
+  </section>
+
+  <section class="finale" data-o="1.0">
+    <div class="inner">
+      <h2>THE SUMMIT</h2>
+      <span>the sun is yours — you climbed for it</span>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+"use strict";
+const cv = document.getElementById('sc');
+const ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+let maxScroll = 1;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+}
+window.addEventListener('resize', resize);
+window.addEventListener('scroll', () => {}, { passive: true });
+
+// color interpolation
+function mix(a, b, t) { return Math.round(a + (b - a) * t); }
+function lerpColor(c1, c2, t) {
+  return 'rgb(' + mix(c1[0], c2[0], t) + ',' + mix(c1[1], c2[1], t) + ',' + mix(c1[2], c2[2], t) + ')';
+}
+const KEYS = [
+  { p: 0.00, top: [43, 54, 95],  bot: [138, 92, 82],  sunA: 1,   moonA: 0,   starA: 0.0, sP: [0.14, 0.44, 0.18, 1, 1.00, 0.55], mP: [0.7, 0.6, 0.02, 0] },
+  { p: 0.16, top: [28, 31, 60],  bot: [74, 68, 108],  sunA: 0,   moonA: 0.15, starA: 0.45, sP: [0.20, 0.66, 0.20, 0, 1.0, 0.5], mP: [0.74, 0.66, 0.25, 0] },
+  { p: 0.42, top: [7, 10, 33],   bot: [20, 29, 68],   sunA: 0,   moonA: 1,   starA: 1.0, sP: [0.5, 0.5, 0.2, 0, 1, 0.5], mP: [0.84, 0.36, 1, 1] },
+  { p: 0.62, top: [12, 15, 40],  bot: [40, 44, 92],   sunA: 0,   moonA: 0.9, starA: 0.92, sP: [0.5, 0.5, 0.2, 0, 1, 0.5], mP: [0.79, 0.52, 0.8, 1] },
+  { p: 0.74, top: [38, 33, 72],  bot: [100, 62, 80],  sunA: 0,   moonA: 0.35, starA: 0.5, sP: [0.5, 0.5, 0.2, 0, 1, 0.5], mP: [0.66, 0.72, 0.45, 1] },
+  { p: 0.86, top: [84, 64, 108], bot: [180, 100, 92], sunA: 0.25, moonA: 0,   starA: 0.15, sP: [0.72, 0.66, 0.3, 0, 1, 0.5], mP: [0.5, 0.5, 0.2, 0] },
+  { p: 1.00, top: [120, 116, 172], bot: [255, 196, 118], sunA: 1, moonA: 0, starA: 0.0, sP: [1.06, 0.34, 0.4, 0, 1, 0.5], mP: [0.5, 0.5, 0.2, 0] }
+];
+// sP: [x, y, r(w for moon), a, glowR, glowA]; mP similar [x,y,a(alpha of moon)...]
+function fwd(p) {
+  const K = KEYS;
+  let i = 0;
+  while (i < K.length - 1 && p > K[i + 1].p) i++;
+  const a = K[i], b = K[Math.min(i + 1, K.length - 1)];
+  if (i >= K.length - 1) return b;
+  const t = (p - a.p) / (b.p - a.p);
+  return {
+    top: a.top.map((v, idx) => v + (b.top[idx] - v) * t),
+    bot: a.bot.map((v, idx) => v + (b.bot[idx] - v) * t),
+    sunX: a.sP[0] + (b.sP[0] - a.sP[0]) * t,
+    sunY: a.sP[1] + (b.sP[1] - a.sP[1]) * t,
+    sunR: a.sP[2] + (b.sP[2] - a.sP[2]) * t,
+    sunA: a.sP[3] + (b.sP[3] - a.sP[3]) * t,
+    glowR: a.sP[4] + (b.sP[4] - a.sP[4]) * t,
+    glowA: a.sP[5] + (b.sP[5] - a.sP[5]) * t,
+    moonX: a.mP[0] + (b.mP[0] - a.mP[0]) * t,
+    moonY: a.mP[1] + (b.mP[1] - a.mP[1]) * t,
+    moonA: a.mP[2] + (b.mP[2] - a.mP[2]) * t,
+    starA: a.starA + (b.starA - a.starA) * t
+  };
+}
+
+// ridges
+function mulberry(seed) {
+  let a = seed;
+  return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function ridge(nSeg, seed, amp) {
+  const r = mulberry(seed);
+  const pts = [];
+  let y = 0.6 + r() * 0.15;
+  for (let i = 0; i <= nSeg; i++) {
+    pts.push([i / nSeg, y]);
+    y = clamp(y + (r() - 0.5) * amp, 0.28, 0.85);
+  }
+  return pts;
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const RIDGES = [
+  { pts: ridge(14, 71, 0.30), col: [58, 62, 120], rate: 0.012, yBase: 0.66 },
+  { pts: ridge(11, 33, 0.34), col: [34, 30, 84], rate: 0.032, yBase: 0.72 },
+  { pts: ridge(9, 57, 0.38), col: [18, 20, 58], rate: 0.055, yBase: 0.8 }
+];
+
+// stars & snow
+const starArr = [];
+for (let s = 0; s < 110; s++) starArr.push({ x: s * 137.51 % 1, y: (s * 89.3) % 0.55, ph: s * 2.1, s: 1 + (s % 3) * 0.6 });
+const snow = [];
+for (let s = 0; s < 90; s++) snow.push({ x: Math.random(), y: Math.random(), sp: 0.0008 + Math.random() * 0.0016, dr: (Math.random() - 0.5) * 0.0004 });
+
+function drawMountain(rg, p, scrollY) {
+  const par = 1 + scrollY * rg.rate * 0.0012;
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  const n = rg.pts.length;
+  for (let i = 0; i < n; i++) {
+    const x = rg.pts[i][0] * W, y = rg.pts[i][1] * H;
+    ctx.lineTo(x, y * 0.35 * par + H * (rg.yBase * 0.7) * (0.6 + p * 0.4) * par);
+  }
+  ctx.lineTo(W, H);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(' + rg.col[0] + ',' + rg.col[1] + ',' + rg.col[2] + ',0.96)';
+  ctx.fill();
+}
+
+function sunsetRim(rg, p, scrollY) {
+  if (p < 0.8) return;
+  const t = (p - 0.8) / 0.2;
+  const par = 1 + scrollY * rg.rate * 0.0012;
+  ctx.strokeStyle = 'rgba(255,214,140,' + (0.25 + 0.75 * t) + ')';
+  ctx.lineWidth = 2;
+  const n = rg.pts.length;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const x = rg.pts[i][0] * W, y = rg.pts[i][1] * H;
+    ctx.lineTo(x, y * 0.35 * par + H * (rg.yBase * 0.7) * (0.6 + p * 0.4) * par);
+  }
+  ctx.stroke();
+}
+
+function draw(now, scrollY, p) {
+  const f = fwd(p);
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, 'rgb(' + f.top.join(',') + ')');
+  grad.addColorStop(1, 'rgb(' + f.bot.join(',') + ')');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // stars
+  ctx.fillStyle = '#eef1ff';
+  for (const s of starArr) {
+    const tw = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(now / 800 + s.ph));
+    ctx.globalAlpha = tw * f.starA;
+    ctx.fillRect(s.x * W, s.y * H, s.s, s.s);
+  }
+  ctx.globalAlpha = 1;
+
+  // sun
+  const sx = f.sunX * W, sy = f.sunY * H, sr = f.sunR * W * 0.12;
+  if (f.sunA > 0.01) {
+    const glow = ctx.createRadialGradient(sx, sy, sr * 0.2, sx, sy, sr * f.glowR);
+    const warm = p > 0.8 ? '255,220,150' : '255,180,140';
+    glow.addColorStop(0, 'rgba(' + warm + ',' + (0.85 * f.sunA) + ')');
+    glow.addColorStop(0.4, 'rgba(' + warm + ',' + (0.3 * f.sunA) + ')');
+    glow.addColorStop(1, 'rgba(' + warm + ',0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(sx - sr * f.glowR, sy - sr * f.glowR, sr * 2 * f.glowR, sr * 2 * f.glowR);
+    ctx.fillStyle = 'rgba(255,228,180,' + (0.95 * f.sunA) + ')';
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, 6.2832);
+    ctx.fill();
+  }
+  // moon
+  if (f.moonA > 0.01) {
+    const mx = f.moonX * W, my = f.moonY * H, mr = 0.045 * W;
+    const mglow = ctx.createRadialGradient(mx, my, mr * 0.2, mx, my, mr * 2.6);
+    mglow.addColorStop(0, 'rgba(230,236,255,' + (0.4 * f.moonA) + ')');
+    mglow.addColorStop(1, 'rgba(230,236,255,0)');
+    ctx.fillStyle = mglow;
+    ctx.fillRect(mx - mr * 2.6, my - mr * 2.6, mr * 5.2, mr * 5.2);
+    ctx.fillStyle = 'rgba(238,241,255,' + (0.95 * f.moonA) + ')';
+    ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = 'rgba(200,205,235,' + (0.8 * f.moonA) + ')';
+    ctx.beginPath(); ctx.arc(mx - mr * 0.3, my - mr * 0.2, mr * 0.22, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(mx + mr * 0.35, my + mr * 0.3, mr * 0.16, 0, 6.2832); ctx.fill();
+  }
+
+  // snow at night
+  if (f.starA > 0.25) {
+    const a = (f.starA - 0.25) / 0.75;
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.7 * a) + ')';
+    for (const s of snow) {
+      s.y += s.sp + now * 0.0000002;
+      const sx = (s.x + Math.sin(now / 3000 + s.y * 40) * 0.02) * W;
+      const sy = (s.y % 1) * H;
+      ctx.fillRect(sx, sy, 1.6, 3.4);
+    }
+  }
+
+  // mountains (far→near)
+  for (const rg of RIDGES) drawMountain(rg, p, scrollY);
+  for (const rg of RIDGES) sunsetRim(rg, p, scrollY);
+
+  // summit flag at finale
+  if (p > 0.86) {
+    const t = (p - 0.86) / 0.14;
+    const x = 0.6 * W;
+    const baseY = H * 0.78;
+    const poleH = H * 0.2;
+    const gl = t;
+    ctx.strokeStyle = 'rgba(255,220,150,' + (0.6 + 0.4 * gl) + ')';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, baseY);
+    ctx.lineTo(x, baseY - poleH);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,190,110,' + (0.5 + 0.5 * gl) + ')';
+    ctx.beginPath();
+    ctx.moveTo(x, baseY - poleH);
+    ctx.lineTo(x + poleH * 0.55, baseY - poleH * 0.82);
+    ctx.lineTo(x, baseY - poleH * 0.62);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function fade(pc, o, win) {
+  const d = Math.max(0, 1 - Math.abs(pc - o) / win);
+  return d * d * (3 - 2 * d);
+}
+
+function loop(now) {
+  const scrollY = window.scrollY;
+  const p = Math.min(1, scrollY / maxScroll);
+  draw(now, scrollY, p);
+
+  // cards (progress p = 0..1 of journey)
+  const pc = p;
+  const cards = document.querySelectorAll('.card');
+  for (const c of cards) {
+    const o = parseFloat(c.getAttribute('data-o'));
+    const vis = fade(pc, o, 0.16);
+    c.style.opacity = (vis * 0.98).toFixed(3);
+    c.style.transform = 'translateY(' + ((1 - vis) * 46).toFixed(1) + 'px)';
+  }
+  const finale = document.querySelector('.finale');
+  const vf = fade(pc, 1.0, 0.10);
+  finale.style.opacity = vf.toFixed(3);
+  finale.style.transform = 'translateY(' + ((1 - vf) * 70).toFixed(1) + 'px)';
+
+  // title fade early in the climb
+  const title = document.querySelector('.title');
+  const to = clamp(1 - p / 0.12, 0, 1);
+  title.style.opacity = to.toFixed(3);
+  title.style.transform = 'translateY(' + (-p * 900).toFixed(1) + 'px)';
+
+  // rail + hud
+  document.getElementById('kmPct').textContent = Math.round(p * 100) + '%';
+  document.getElementById('kmAlt').textContent = Math.round((p * 4885)) + ' m';
+  const btn = document.querySelectorAll('#rail button');
+  let active = 0;
+  for (let i = 0; i < btn.length; i++) if (p >= parseFloat(btn[i].getAttribute('data-o'))) active = i;
+  btn.forEach((b, i) => b.classList.toggle('on', i === active));
+  document.getElementById('railFill').style.height = (p * 100) + '%';
+
+  requestAnimationFrame(loop);
+}
+
+// waypoint rail
+document.querySelectorAll('#rail button').forEach(b => {
+  b.addEventListener('click', () => {
+    const o = parseFloat(b.getAttribute('data-o'));
+    window.scrollTo({ top: o * maxScroll, behavior: 'smooth' });
+  });
+});
+
+resize();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

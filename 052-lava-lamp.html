@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lava Lamp — 052</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#0d0906}
+  body{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#d8a665}
+  .room{position:fixed;inset:0;
+    background:radial-gradient(90% 120% at 50% 58%,#241a14 0%,#17100c 55%,#0d0906 100%)}
+  /* faint warmth breathing on the dark wall behind the lamp */
+  .wallglow{position:fixed;left:50%;top:46%;width:60vmin;height:72vmin;transform:translate(-50%,-50%);
+    background:radial-gradient(60% 55% at 50% 55%,rgba(255,140,26,.10),transparent 68%);
+    pointer-events:none;animation:breath 7s ease-in-out infinite}
+  @keyframes breath{0%,100%{opacity:.7}50%{opacity:1}}
+  .floor{position:fixed;left:0;right:0;bottom:12%;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(216,166,101,.28) 30%,rgba(216,166,101,.28) 70%,transparent)}
+  /* pool of light the lamp throws on the shelf */
+  .lightpool{position:fixed;left:50%;bottom:10.5%;width:min(52vmin,340px);height:9vmin;transform:translateX(-50%);
+    background:radial-gradient(50% 50% at 50% 50%,rgba(255,141,35,.34),rgba(255,141,35,.10) 55%,transparent 72%);
+    filter:blur(6px);border-radius:50%;pointer-events:none;animation:poolflick 3.4s ease-in-out infinite}
+  @keyframes poolflick{0%,100%{opacity:.85}32%{opacity:1}61%{opacity:.72}}
+  .shelf{position:fixed;left:50%;bottom:9%;transform:translateX(-50%);width:min(74vmin,470px);height:2.2vh;min-height:14px;
+    background:linear-gradient(#332519,#1d140c);border-radius:3px;
+    box-shadow:0 18px 30px rgba(0,0,0,.65),0 2px 0 #4a3420 inset,0 -2px 6px #0d0906 inset}
+  .lampwrap{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:3}
+  .inner{transform-origin:50% 60%}
+  .lampae{position:relative;width:min(30vmin,250px);height:min(58vmin,478px);
+    -webkit-clip-path:polygon(50% 0%,58% 2%,66% 8%,72% 16%,77% 26%,81% 36%,84% 47%,85% 58%,84% 68%,80% 77%,75% 83%,68% 88%,62% 91%,57% 94%,70% 97.5%,50% 100%,30% 97.5%,43% 94%,38% 91%,32% 88%,25% 83%,20% 77%,16% 68%,15% 58%,16% 47%,19% 36%,23% 26%,28% 16%,34% 8%,42% 2%);
+    clip-path:polygon(50% 0%,58% 2%,66% 8%,72% 16%,77% 26%,81% 36%,84% 47%,85% 58%,84% 68%,80% 77%,75% 83%,68% 88%,62% 91%,57% 94%,70% 97.5%,50% 100%,30% 97.5%,43% 94%,38% 91%,32% 88%,25% 83%,20% 77%,16% 68%,15% 58%,16% 47%,19% 36%,23% 26%,28% 16%,34% 8%,42% 2%);
+    background:
+      radial-gradient(140% 120% at 42% 30%,rgba(255,90,30,.16),transparent 55%),
+      linear-gradient(100deg,#6d1520 0%,#4a0e16 38%,#3a0b12 62%,#54121c 100%);
+    box-shadow:0 0 70px rgba(255,140,26,.22);
+    cursor:grab;touch-action:none}
+  .lampae:active{cursor:grabbing}
+  canvas.lava{position:absolute;inset:0;width:100%;height:100%;display:block}
+  /* moving glass highlight streak */
+  .streak{position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(90deg,transparent 0%,rgba(255,255,255,.20) 30%,rgba(255,255,255,.05) 48%,transparent 60%);
+    mix-blend-mode:screen;animation:slide 11s ease-in-out infinite}
+  @keyframes slide{0%,55%{transform:translateX(-110%)}85%,100%{transform:translateX(110%)}}
+  .lampbase{position:relative;width:min(30vmin,250px);height:min(11.5vmin,92px);margin:-1px auto 0;
+    -webkit-clip-path:polygon(6% 20%,0% 100%,100% 100%,94% 20%,68% 0%,32% 0%);
+    clip-path:polygon(6% 20%,0% 100%,100% 100%,94% 20%,68% 0%,32% 0%);
+    background:linear-gradient(#241a14,#171009);z-index:2}
+  .lampbase::after{content:"";position:absolute;left:6%;right:6%;top:22%;height:1px;background:rgba(255,209,102,.4)}
+  .cap{position:fixed;left:50%;transform:translateX(-50%);bottom:clamp(12px,2.6vw,24px);
+    width:max-content;max-width:92vw;text-align:center;font-size:clamp(10px,1.3vw,13px);
+    letter-spacing:2.2px;color:#bf8a4e;user-select:none;z-index:5}
+  .cap em{font-style:normal;color:#8a6238}
+  .tag{position:fixed;right:16px;bottom:clamp(12px,2.6vw,24px);font-size:11px;letter-spacing:1.6px;color:#6b4c2a;z-index:5}
+</style>
+</head>
+<body>
+  <div class="room"></div>
+  <div class="wallglow"></div>
+  <div class="floor"></div>
+  <div class="lightpool"></div>
+  <div class="shelf"></div>
+  <div class="lampwrap">
+    <div class="inner" id="inner">
+      <div class="lampae" id="lampae">
+        <canvas class="lava" id="lava"></canvas>
+        <div class="streak"></div>
+      </div>
+    </div>
+    <div class="lampbase"></div>
+  </div>
+  <div class="cap">CLICK = BUMP &nbsp;·&nbsp; DRAG = TILT &nbsp;·&nbsp; WATCHING = <em id="state">BLISS</em></div>
+  <div class="tag">052 / LAVA</div>
+  <script>
+  (function(){
+    "use strict";
+    var cv=document.getElementById('lava');
+    var ctx=cv.getContext('2d');
+    var lamp=document.getElementById('lampae');
+    var inner=document.getElementById('inner');
+    var CW=0,CH=0,DPR=1;
+
+    function fit(){
+      var r=lamp.getBoundingClientRect();
+      CW=r.width;CH=r.height;
+      DPR=Math.min(window.devicePixelRatio||1,2);
+      var pw=Math.round(CW*DPR),ph=Math.round(CH*DPR);
+      if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
+      ctx.setTransform(DPR,0,0,DPR,0,0);
+    }
+    fit();
+    window.addEventListener('resize',fit);
+
+    /* ---- glass silhouette as local (0..1) polygon ---- */
+    var POLY=(function(){
+      var r=[[0.5,0],[0.58,0.02],[0.66,0.08],[0.72,0.16],[0.77,0.26],[0.81,0.36],
+             [0.84,0.47],[0.85,0.58],[0.84,0.68],[0.80,0.77],[0.75,0.83],[0.68,0.88],
+             [0.62,0.91],[0.57,0.94],[0.70,0.975],[0.5,1]];
+      for(var i=r.length-2;i>=1;i--)r.push([1-r[i][0],r[i][1]]);
+      return r;
+    })();
+    var CX=0.5,CY=0.55;
+    function inside(x,y){
+      var hit=false,j=POLY.length-1;
+      for(var i=0;i<POLY.length;i++){
+        var a=POLY[i],b=POLY[j];
+        if((a[0]>x)!==(b[0]>x) && y<(b[1]-a[1])*(x-a[0])/(b[0]-a[0])+a[1])hit=!hit;
+        j=i;
+      }
+      return hit;
+    }
+    function confine(b){
+      if(inside(b.x,b.y))return;
+      for(var s=0;s<40;s++){
+        b.x+=(CX-b.x)*0.12;b.y+=(CY-b.y)*0.12;
+        if(inside(b.x,b.y))break;
+      }
+    }
+
+    /* ---- metaballs ---- */
+    var blobs=[];
+    (function init(){
+      for(var i=0;i<8;i++){
+        var r=0.10+Math.random()*0.10;
+        blobs.push({x:0.5+(Math.random()-0.5)*0.4,y:0.25+Math.random()*0.6,
+                    r:r,vx:0,vy:0,temp:Math.random(),cool:0.6+Math.random()*0.5});
+      }
+    })();
+
+    var tilt=0,tiltT=0,vel=0.0;
+    var bumpT=0;
+    var bubbles=[];
+    function spawnBubble(){
+      bubbles.push({x:0.3+Math.random()*0.4,y:0.9,r:0.006+Math.random()*0.012,v:0.02+Math.random()*0.05});
+      if(bubbles.length>26)bubbles.shift();
+    }
+
+    /* ---- interaction ---- */
+    var dragStart=null,dragLastX=0;
+    lamp.addEventListener('pointerdown',function(e){
+      e.preventDefault();
+      var r=lamp.getBoundingClientRect();
+      var lx=(e.clientX-r.left)/r.width, ly=(e.clientY-r.top)/r.height;
+      /* bump: scatter blobs from the tap point, then they re-form */
+      for(var i=0;i<blobs.length;i++){
+        var b=blobs[i],dx=b.x-lx,dy=b.y-ly,d=Math.sqrt(dx*dx+dy*dy)+0.001;
+        var k=Math.max(0,1-d/0.55);
+        b.vx+=dx/d*0.5*k;b.vy+=dy/d*0.5*k;
+      }
+      bumpT=1;
+      dragStart={x:e.clientX,tilt0:tilt};
+      dragLastX=e.clientX;
+      lamp.setPointerCapture(e.pointerId);
+    });
+    lamp.addEventListener('pointermove',function(e){
+      if(dragStart!==null){
+        dragLastX=e.clientX;
+        tiltT=(e.clientX-dragStart.x)/320+ dragStart.tilt0;
+        tiltT=Math.max(-0.35,Math.min(0.35,tiltT));
+      }
+    });
+    lamp.addEventListener('pointerup',function(){dragStart=null;});
+    lamp.addEventListener('pointercancel',function(){dragStart=null;});
+
+    /* ---- render offscreen (silhouette of the lava) ---- */
+    var off=document.createElement('canvas');
+    var octx=off.getContext('2d');
+    function metaballPass(back){
+      back.clearRect(0,0,CW,CH);
+      var step=2.4;
+      var grad=back.createLinearGradient(0,0,0,CH);
+      grad.addColorStop(0,'#ffd166');
+      grad.addColorStop(0.35,'#ff8c1a');
+      grad.addColorStop(1,'#d95900');
+      back.fillStyle=grad;
+      for(var y=4;y<CH-4;y+=step){
+        var x=3;
+        while(x<CW-3){
+          var sum=0;
+          for(var k=0;k<blobs.length;k++){
+            var b=blobs[k],bx=b.x*CW,by=b.y*CH,dx=x-bx,dy=y-by;
+            var d2=dx*dx+dy*dy;sum+=b.r*b.r*CW*CW*0.9/(d2+1);
+          }
+          if(sum>1){
+            var x0=x;
+            while(x<CW-3){
+              var s2=0;
+              for(var m=0;m<blobs.length;m++){
+                var q=blobs[m],qx=q.x*CW,qy=q.y*CH,ex=x-qx,ey=y-qy;
+                var e2=ex*ex+ey*ey;s2+=q.r*q.r*CW*CW*0.9/(e2+1);
+              }
+              if(s2<=1)break;
+              x+=step;
+            }
+            back.fillRect(x0,y,x-x0,step+0.6);
+          }else{x+=step;}
+        }
+      }
+      /* soften the row banding */
+      back.globalCompositeOperation='destination-out';
+      var blur=back.createRadialGradient(CW/2,CH/2,0,CW/2,CH/2,Math.max(CW,CH)*0.9);
+      blur.addColorStop(0.86,'rgba(0,0,0,0)');blur.addColorStop(1,'rgba(0,0,0,0.5)');
+      back.fillStyle=blur;back.fillRect(0,0,CW,CH);
+      back.globalCompositeOperation='source-over';
+    }
+
+    var last=performance.now();
+    var stateEl=document.getElementById('state');
+    var calm=0;
+    function frame(now){
+      var dt=Math.min(0.05,(now-last)/1000);last=now;
+      calm+=dt;
+      if(calm>1.5){spawnBubble();calm=0;}
+
+      tilt+=(tiltT-tilt)*Math.min(1,dt*3);
+      inner.style.transform='translateY(-2px) rotate('+(tilt*40)+'deg)';
+
+      /* buoyancy physics */
+      var upx=Math.sin(tilt),upy=-Math.cos(tilt);
+      for(var i=0;i<blobs.length;i++){
+        var b=blobs[i];
+        b.temp+= (Math.random()<0.004)? (Math.random()>0.5?0.4:-0.4) : 0;
+        b.temp=Math.max(0,Math.min(1,b.temp));
+        /* warm rises, cool sinks */
+        var buoy=(b.temp-0.5)*2.2;
+        b.vx+= upx*buoy*0.55*dt;
+        b.vy+= upy*buoy*0.55*dt;
+        b.vx+=(Math.random()-0.5)*0.16*dt;
+        b.vy+=(Math.random()-0.5)*0.16*dt;
+        /* wall-gentle repulsion so blobs hug the glass lovingly */
+        b.vx*=Math.pow(0.55,dt);b.vy*=Math.pow(0.55,dt);
+        b.x+=b.vx*dt*0.8;b.y+=b.vy*dt*0.8;
+        /* top cools, bottom warms */
+        if(b.y<0.10)b.temp-=0.8*dt;
+        if(b.y>0.88)b.temp+=0.8*dt;
+        b.r=0.10+Math.sin(calm*0.9+i*7.3)*0.012+(1-b.temp)*0.03;
+        confine(b);
+      }
+      if(bumpT>0)bumpT=Math.max(0,bumpT-dt*2);
+
+      /* offscreen silhouette */
+      metaballPass(octx);
+
+      /* main canvas */
+      ctx.clearRect(0,0,CW,CH);
+      ctx.save();
+      ctx.shadowColor='rgba(255,140,26,0.9)';
+      ctx.shadowBlur=26*bumpT+12;
+      ctx.drawImage(off,0,0);
+      ctx.restore();
+      /* hot gold core pass */
+      ctx.save();
+      ctx.globalCompositeOperation='lighter';
+      ctx.shadowColor='rgba(255,209,102,0.5)';
+      ctx.shadowBlur=8;
+      ctx.globalAlpha=0.6;
+      ctx.drawImage(off,0,0);
+      ctx.restore();
+      /* bubbles */
+      ctx.save();
+      ctx.globalCompositeOperation='lighter';
+      for(var q2=0;q2<bubbles.length;q2++){
+        var bu=bubbles[q2];
+        bu.y-=bu.v*dt;bu.x+=Math.sin(calm*2+q2*5)*0.0004*dt*60;
+        if(bu.y<0.02){bubbles.splice(q2,1);q2--;continue;}
+        ctx.beginPath();
+        ctx.arc(bu.x*CW,bu.y*CH,Math.max(1.2,bu.r*CW),0,Math.PI*2);
+        ctx.fillStyle='rgba(255,209,102,0.5)';
+        ctx.fill();
+        ctx.beginPath();ctx.arc(bu.x*CW-0.4,bu.y*CH-0.5,Math.max(0.6,bu.r*CW*0.4),0,Math.PI*2);
+        ctx.fillStyle='rgba(255,255,255,0.75)';
+        ctx.fill();
+      }
+      ctx.restore();
+
+      if(calm%3<0.06)stateEl.textContent=blobs.some(function(b){return b.temp>0.92})?'ASCENT':'BLISS';
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>

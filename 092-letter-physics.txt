@@ -1,0 +1,28 @@
+TITLE: Letter Physics
+PROMPT: Build a playful full-screen playground where a big candy-colored word
+(BOUNCE!) rests on a teal trampoline net with physics-real bounce. Letters are
+chunky rounded solid tiles in a candy rainbow, each an independent rigid body
+with gravity, velocity, spin and squashing spring-back. The net deforms under
+each landing, dips, and slowly recovers; dust puffs burst off the webbing on
+hard impacts. Sky is a soft playground blue with drifting white clouds, the
+stage framed by pale boards and a shiny grip bar above the net. Click a letter
+to fling it across the stage, drag to toss it, Shake and Jolt buttons add
+escalating impulses, and an input re-spawns any word. Draw the deformable net
+and dust on a canvas behind the DOM letters; keep everything DPR-aware and
+responsive down to small phone widths. Palette: sky #dff0ff, net teal #29b6a4,
+letters in chunky candy colors, frame boards.
+DESCRIPTION: A physics toy dressed as an overture — the headline word BOUNCE!
+is dropped onto a trampoline and never stays still: letters spring, squash on
+impact, tumble into each other and bounce off the walls of the frame. Aimed at
+anyone who loves playful kinetic typography and soft-body physics rendered with
+warm, candy-colored innocence. The net is a living thing, dipping and
+recovering under every landing while little puffs of dust burst from the
+weave. Simple to love: click a letter and watch it sail, then pile back onto
+the net for another round.
+TECHNIQUES: rigid-body letter physics (gravity, spin, squash), deformable net
+point field with spring relaxation, word-by-word respawn, pair-wise circle
+collision resolve, dust particle bursts, DOM letters layered over a canvas FX
+layer, DPR-aware resize
+INTERACTION: click a letter to fling it, drag to toss it with momentum;
+Shake and Jolt buttons deliver escalating impulses; the word input respawns a
+word up to 9 characters; pointer events make it fully touch-compatible.

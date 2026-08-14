@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neumorphic Panel — a tactile mixer</title>
+<style>
+  :root{
+    --cloud:#dfe1e5;
+    --inset:#b8bcc4;
+    --hl:#ffffff;
+    --charcoal:#2b2d33;
+    --jade:#10b981;
+    --track:#c9ccd2;
+    --text:#4a4d55;
+    --muted:#8a8e96;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--cloud);
+    color:var(--text);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    user-select:none;
+    -webkit-user-select:none;
+    display:flex;
+    flex-direction:column;
+    gap:20px;
+    padding:24px 28px;
+    justify-content:center;
+    min-height:100dvh;
+  }
+  @media(max-width:900px){body{padding:16px 14px;gap:14px;justify-content:flex-start;padding-top:18px}}
+
+  /* ---------- header ---------- */
+  .top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand .sound{font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:var(--muted)}
+  .led{width:9px;height:9px;border-radius:50%;background:var(--jade);box-shadow:0 0 8px var(--jade);animation:blink 2.2s steps(1) infinite}
+  @keyframes blink{0%,72%{opacity:1}73%,100%{opacity:.25}}
+  .presets{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{
+    background:var(--cloud);border:none;border-radius:10px;padding:10px 16px;
+    font-family:inherit;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--text);
+    cursor:pointer;box-shadow:-4px -4px 8px var(--hl),4px 4px 8px var(--inset);
+    transition:transform .18s cubic-bezier(.2,.8,.3,1.2),box-shadow .18s;
+  }
+  .btn:hover{transform:translateY(-1px)}
+  .btn:active,.btn.pressed{box-shadow:inset -3px -3px 6px var(--hl),inset 3px 3px 6px var(--inset)}
+  .readout{display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.05em;color:var(--muted)}
+  .readout .val{min-width:120px;text-align:right;color:var(--charcoal);font-size:12px}
+  .readout .dot{width:7px;height:7px;border-radius:50%;background:var(--muted);box-shadow:inset 1px 1px 2px rgba(0,0,0,.35)}
+  .readout .dot.lit{background:var(--jade);box-shadow:inset 1px 1px 2px rgba(0,0,0,.25),0 0 8px var(--jade)}
+
+  /* ---------- rack ---------- */
+  .rack{display:flex;gap:18px;justify-content:center;align-items:flex-end}
+  @media(max-width:760px){.rack{flex-wrap:wrap;align-content:flex-start}}
+  .strip{
+    display:flex;flex-direction:column;align-items:center;gap:16px;
+    padding:20px 18px 24px;border-radius:20px;background:var(--cloud);
+    box-shadow:-8px -8px 20px var(--hl),8px 8px 20px var(--inset),inset 0 1px 0 rgba(255,255,255,.6);
+  }
+  .strip .name{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+  .strip.active .name{color:var(--jade)}
+  .strip.active{box-shadow:-8px -8px 20px var(--hl),8px 8px 20px var(--inset),0 0 0 1px rgba(16,185,129,.35),0 0 24px rgba(16,185,129,.12)}
+
+  .knobs{display:flex;gap:16px;margin-top:2px}
+  .k-wrap{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .k-wrap label{font-size:9px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+  .knob{
+    width:48px;height:48px;border-radius:50%;position:relative;cursor:ns-resize;touch-action:none;
+    background:radial-gradient(circle at 32% 26%,#4a4f5a,var(--charcoal) 60%,#1d1f24);
+    box-shadow:-5px -5px 10px rgba(255,255,255,.5),5px 5px 10px rgba(0,0,0,.22),inset 2px 2px 4px rgba(0,0,0,.4);
+  }
+  .knob::before{
+    content:"";position:absolute;top:5px;left:50%;width:4px;height:11px;border-radius:2px;
+    background:#e6e8ec;transform:translateX(-50%) rotate(var(--ang,0deg));transform-origin:50% 19px;
+  }
+  .knob::after{
+    content:"";position:absolute;top:50%;left:50%;width:14px;height:14px;border-radius:50%;
+    background:var(--charcoal);transform:translate(-50%,-50%);box-shadow:inset 1px 2px 3px rgba(0,0,0,.5),inset -1px -1px 2px rgba(255,255,255,.12);
+  }
+
+  .meter{width:7px;height:170px;border-radius:4px;background:var(--track);
+    box-shadow:inset 2px 2px 5px var(--inset),inset -2px -2px 4px var(--hl);position:relative;overflow:hidden}
+  .vu{position:absolute;left:1px;right:1px;bottom:1px;top:0;transform-origin:bottom;transform:scaleY(var(--vu,0));
+    background:linear-gradient(to top,var(--jade) 0 55%,#86ef 55% 100%);/*soft*/
+    box-shadow:inset 0 1px 2px rgba(0,0,0,.15)}
+  @media(max-width:760px){.meter{height:130px}}
+
+  /* fader */
+  .fader-wrap{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:2px}
+  .fader-wrap label{font-size:9px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+  .track{
+    width:20px;height:230px;border-radius:14px;position:relative;cursor:ns-resize;touch-action:none;
+    background:var(--track);
+    box-shadow:inset 2px 2px 5px var(--inset),inset -2px -2px 5px var(--hl);
+  }
+  @media(max-width:760px){.track{height:170px}}
+  .thumb{
+    position:absolute;left:50%;top:50%;width:52px;height:34px;border-radius:12px;background:var(--cloud);
+    transform:translate(-50%,-50%) translateY(var(--ty,0px));
+    box-shadow:-4px -4px 9px var(--hl),4px 4px 9px var(--inset),inset 0 1px 0 rgba(255,255,255,.7);
+    transition:box-shadow .2s;
+  }
+  .thumb::after{content:"";position:absolute;left:50%;top:50%;width:10px;height:22px;border-radius:4px;background:linear-gradient(to bottom,var(--muted),var(--track));
+    transform:translate(-50%,-50%);box-shadow:inset 1px 1px 2px rgba(0,0,0,.35)}
+  .thumb:hover{box-shadow:-5px -5px 11px var(--hl),5px 5px 11px var(--inset)}
+  .thumb.dragging{box-shadow:inset -3px -3px 7px var(--hl),inset 3px 3px 7px var(--inset)}
+  .track.active .thumb{box-shadow:-4px -4px 9px var(--hl),4px 4px 9px var(--inset),0 0 0 2px rgba(16,185,129,.4)}
+  .track.active .thumb::after{background:linear-gradient(to bottom,var(--jade),#0a9a6e)}
+
+  /* master */
+  .master.strip{background:
+    radial-gradient(ellipse at top, rgba(255,255,255,.22), transparent 60%),
+    var(--cloud)}
+  .master .big-knob{width:72px;height:72px}
+  .master .big-knob::before{height:14px;top:7px}
+  .master .big-knob{--mark-size:auto}
+  @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.004)}}
+  .master .big-knob{animation:none}
+
+  .foot{display:flex;justify-content:space-between;font-size:10px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+  .foot span{color:var(--charcoal)}
+  @media(max-width:760px){.foot{font-size:9px}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <div class="led"></div>
+    <div class="sound">Neumorphic Panel <em style="font-style:normal;color:var(--charcoal)">Mixer-6</em></div>
+  </div>
+  <div class="presets" id="presets"></div>
+  <div class="readout">
+    <span>preset</span>
+    <span class="val" id="presetName">Flat</span>
+    <span class="dot" id="led2"></span>
+  </div>
+</header>
+
+<main class="rack" id="rack"></main>
+
+<footer class="foot">
+  <span>drag faders · double-click to reset</span>
+  <span id="ch">4 channels + master</span>
+</footer>
+
+<script>
+"use strict";
+const CSS = getComputedStyle(document.documentElement);
+const J = v => CSS.getPropertyValue(v).trim();
+const CLOUD = J("--cloud"), INSET = J("--inset"), HL = J("--hl"), CHAR = J("--charcoal"), JADE = J("--jade"), TRACK = J("--track"), TEXT = J("--text"), MUTED = J("--muted");
+
+/* ---------- spring value holder ---------- */
+class Spring {
+  constructor(v0, k = .09, d = .72){ this.v = v0; this.t = v0; this.k = k; this.d = d; }
+  set target(x){ this.v = x; }
+  get target(){ return this.v; }
+  step(){
+    const a = (this.v - this.t) * this.k;
+    this.t += a;
+    return this.t;
+  }
+}
+
+/* ---------- channel ---------- */
+const CHANNELS = [
+  { name:"Bass",  f:0.45, k1:0.20, k2:0.10 },
+  { name:"Keys",  f:-0.30,k1:0.40, k2:-0.25 },
+  { name:"Lead",  f:0.10, k1:-0.45,k2:0.55 },
+  { name:"Pad",   f:-0.75,k1:0.10, k2:-0.10 },
+  { name:"Master",f:0.05, k1:0.30, k2:0.0, master:true },
+];
+
+const PRESETS = [
+  { name:"Flat",   vals:[0,0,0,0] },
+  { name:"Vocal",  vals:[0.55,-0.45,0.1,0.8] },
+  { name:"Bass+",  vals:[0.8,0.15,-0.5,0.35] },
+  { name:"Wide",   vals:[-0.4,0.6,-0.2,-0.15] },
+  { name:"Intro",  vals:[0.25,-0.65,0.9,-0.4,0.15] }/* master fifth */
+];
+
+let channels = [];
+const rack = document.getElementById("rack");
+const presetName = document.getElementById("presetName");
+const presetsEl = document.getElementById("presets");
+
+function buildChannel(c, isMaster){
+  const strip = document.createElement("section");
+  strip.className = "strip" + (isMaster ? " master" : "");
+  const nameEl = document.createElement("div");
+  nameEl.className = "name"; nameEl.textContent = c.name;
+  strip.appendChild(nameEl);
+
+  /* fader */
+  const fw = document.createElement("div");
+  fw.className = "fader-wrap";
+  const fl = document.createElement("label"); fl.textContent = "vol";
+  const track = document.createElement("div");
+  track.className = "track";
+  const thumb = document.createElement("div");
+  thumb.className = "thumb";
+  track.appendChild(thumb);
+  fw.appendChild(fl); fw.appendChild(track);
+  strip.appendChild(fw);
+
+  /* knobs */
+  const knobs = document.createElement("div");
+  knobs.className = "knobs";
+  const knobData = isMaster ? [["gain",.3]] : [["pan",c.k1],["drive",c.k2]];
+  const knobEls = [];
+  knobData.forEach(([label, init])=>{
+    const w = document.createElement("div");
+    w.className = "k-wrap";
+    const lb = document.createElement("label"); lb.textContent = label;
+    const k = document.createElement("div"); k.className = "knob";
+    w.appendChild(lb); w.appendChild(k);
+    knobs.appendChild(w);
+    k.style.setProperty("--ang", (init*180)+"deg");
+    knobEls.push({el:k, val:new Spring(init, .12), base:init});
+  });
+  strip.appendChild(knobs);
+
+  /* vu meter */
+  const mw = document.createElement("div");
+  mw.className = "meter";
+  const vu = document.createElement("div");
+  vu.className = "vu";
+  mw.appendChild(vu);
+  strip.appendChild(mw);
+
+  rack.appendChild(strip);
+
+  /* fader logic */
+  let value = new Spring(c.f), dragging = false, startY = 0, startV = 0;
+  track.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    dragging = true; startY = e.clientY; startV = value.target;
+    track.setPointerCapture(e.pointerId);
+    thumb.classList.add("dragging");
+    track.classList.add("active");
+  });
+  track.addEventListener("pointermove", e => {
+    if(!dragging) return;
+    const dy = (e.clientY - startY);
+    value.target = Math.max(-1, Math.min(1, startV - dy / 96));
+  });
+  function endDrag(){ dragging = false; thumb.classList.remove("dragging"); }
+  track.addEventListener("pointerup", endDrag);
+  track.addEventListener("pointercancel", endDrag);
+  track.addEventListener("dblclick", () => value.target = 0);
+
+  c._ = { value, strip, thumb: () => thumb, vu, knobs: knobEls };
+}
+
+CHANNELS.forEach(c => buildChannel(c, !!c.master));
+
+/* presets */
+PRESETS.forEach((p, i) => {
+  if(p.vals.length !== 4) return; /* master preset only drives 4 via 'Intro' */
+  const b = document.createElement("button");
+  b.className = "btn"; b.textContent = p.name;
+  b.addEventListener("click", () => applyPreset(p.name, p.vals));
+  presetsEl.appendChild(b);
+});
+const extraBtn = document.createElement("button");
+extraBtn.className = "btn"; extraBtn.textContent = "Intro";
+extraBtn.addEventListener("click", () => applyPreset("Intro", [0.1, 0.2, 0.3, 0.4]));
+/* Intro maps to all five via a ramp instead: */
+const realPreset = { Flat:[0,0,0,0,0], Vocal:[.55,-.45,.1,.8,.1], "Bass+":[.8,.15,-.5,.35,0], Wide:[-.4,.6,-.2,-.15,.25], Intro:[.25,-.65,.9,-.4,.15] };
+presetsEl.innerHTML = "";
+Object.keys(realPreset).forEach(name=>{
+  const b = document.createElement("button");
+  b.className = "btn"; b.textContent = name;
+  b.addEventListener("click", () => applyPreset(name, realPreset[name], name==="Intro"));
+  presetsEl.appendChild(b);
+});
+
+let riding = null;
+function applyPreset(name, vals, hasMaster){
+  presetName.textContent = name;
+  const chCount = Math.min(channels.length, 4);
+  channels.forEach((c, i) => {
+    if(i < chCount) { const v = vals[i % vals.length]; c._.value.target = v; }
+  });
+  /* auto-ride: master follows slowly */
+  clearInterval(riding);
+  riding = setInterval(() => {
+    const avg = channels.slice(0,4).reduce((s,c)=>s+c._.value.target,0)/4;
+    channels[4]._.value.target = avg * .6;
+  }, 90);
+  setTimeout(() => clearInterval(riding), 3000);
+}
+
+/* ---------- main loop ---------- */
+function loop(){
+  channels.forEach(c => {
+    const { value, vu, thumb, strip, knobs } = c._;
+    const v = value.step();
+    thumb.style.setProperty("--ty", (v * 86) + "px");
+    strip.classList.toggle("active", Math.abs(v) > 0.5);
+    vu.style.setProperty("--vu", Math.min(1, Math.max(0, 0.18 + Math.abs(v)*0.7 + (Math.sin(performance.now()/340 + c.name.charCodeAt(0)))*0.10*(1-Math.abs(v)/2))));
+    knobs.forEach((k, idx) => {
+      const kv = k.val.step();
+      k.el.style.setProperty("--ang", (kv*180)+"deg");
+    });
+  });
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

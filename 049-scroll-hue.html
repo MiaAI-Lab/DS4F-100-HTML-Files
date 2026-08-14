@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scroll hue 049</title>
+<style>
+  :root{
+    --ink:#0a1020;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:auto}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    overflow-x:hidden;
+  }
+  .spacer{height:600vh;pointer-events:none}
+
+  .world{
+    position:fixed;inset:0;overflow:hidden;
+    background:#dbeafe;
+    transition:background .35s linear;
+  }
+  #particles{
+    position:absolute;inset:0;width:100%;height:100%;
+    pointer-events:none;
+  }
+
+  .word{
+    position:absolute;left:50%;top:50%;
+    font-weight:850;letter-spacing:-0.02em;
+    font-size:clamp(68px,17vw,240px);
+    color:var(--ink);
+    white-space:nowrap;
+    transform:translate(-50%,-50%);
+    will-change:transform,opacity;
+    mix-blend-mode:normal;
+    text-shadow:0 2px 30px rgba(255,255,255,0.25);
+  }
+  .word small{
+    display:block;text-align:right;
+    font-size:clamp(12px,2vw,18px);font-weight:300;letter-spacing:.55em;
+    text-transform:uppercase;margin-top:-0.5em;opacity:.85;
+  }
+
+  /* progress rail */
+  .rail{
+    position:fixed;right:clamp(14px,2.5vw,30px);top:50%;
+    transform:translateY(-50%);
+    display:flex;flex-direction:column;gap:clamp(14px,2.4vh,22px);
+    z-index:6;
+  }
+  .tick{
+    width:2px;height:clamp(26px,4vh,40px);
+    background:rgba(0,0,0,0.25);cursor:pointer;position:relative;
+    transition:background .3s,transform .3s;
+    border-radius:2px;
+  }
+  .tick:hover{background:rgba(0,0,0,0.6);transform:scaleX(2)}
+  .tick.on{background:var(--ink)}
+  .tick::after{
+    content:attr(data-label);
+    position:absolute;right:12px;top:50%;transform:translateY(-50%);
+    font-size:9px;letter-spacing:.3em;color:rgba(0,0,0,0.5);
+    opacity:0;transition:opacity .3s;white-space:nowrap;
+  }
+  .tick:hover::after{opacity:1}
+
+  .hud{
+    position:fixed;left:clamp(16px,2.5vw,30px);top:clamp(16px,3vh,28px);
+    z-index:6;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:clamp(10px,1.2vw,12px);
+    letter-spacing:.28em;text-transform:uppercase;
+    color:var(--ink);opacity:.8;
+    pointer-events:none;
+  }
+  .hud b{font-weight:600}
+
+  .hint{
+    position:fixed;left:clamp(16px,2.5vw,30px);top:clamp(74px,12vh,120px);
+    z-index:6;pointer-events:none;
+    font-size:9px;letter-spacing:.18em;text-transform:uppercase;
+    border:1px solid var(--ink);color:var(--ink);padding:4px 9px;border-radius:999px;
+    opacity:.55;transition:opacity .4s;
+  }
+  .hint.hot{background:var(--ink);color:var(--bgcol,transparent);opacity:1}
+</style>
+</head>
+<body>
+  <div class="world" id="world">
+    <canvas id="particles"></canvas>
+    <div class="word" id="w0">WINTER<small>frost · 001°</small></div>
+    <div class="word" id="w1">SPRING<small>thaw · 083°</small></div>
+    <div class="word" id="w2">SUMMER<small>gold · 176°</small></div>
+    <div class="word" id="w3">AUTUMN<small>ember · 266°</small></div>
+  </div>
+  <div class="rail" id="rail"></div>
+  <div class="hud" id="hud"></div>
+  <div class="hint" id="hint"></div>
+  <div class="spacer"></div>
+
+<script>
+(function(){
+  "use strict";
+  var world=document.getElementById("world");
+  var cv=document.getElementById("particles"),ctx=cv.getContext("2d");
+  var words=[document.getElementById("w0"),document.getElementById("w1"),document.getElementById("w2"),document.getElementById("w3")];
+  var hud=document.getElementById("hud");
+  var holdHint=null;
+
+  var SEASONS=[
+    {name:"WINTER",h:"#dbeafe",  parts:["#ffffff","#cfe2ff","#e6eeff"],  vy:26,  sw:0.6, size:3 },
+    {name:"SPRING",h:"#86efac",  parts:["#fde68a","#f3a4b3","#6ee7b7"],  vy:18,  sw:0.9, size:4 },
+    {name:"SUMMER",h:"#fcd34d",  parts:["#fde047","#fff7cc","#f59e0b"],  vy:14,  sw:1.3, size:5 },
+    {name:"AUTUMN",h:"#fb923c",  parts:["#f97316","#d946ef","#fbbf24"],  vy:22,  sw:0.8, size:4 }
+  ];
+  var N=4;
+  var parts=[];var partCount=90;
+  var W=0,H=0,DPR=1;
+
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=Math.round(window.innerWidth*DPR);H=Math.round(window.innerHeight*DPR);
+    cv.width=W;cv.height=H;
+    partCount=window.innerWidth<640?45:90;
+    seedParts();
+  }
+  function seedParts(){
+    parts=[];
+    for(var i=0;i<partCount;i++){
+      parts.push({x:Math.random(),y:Math.random(),r:0.3+Math.random()*0.7,
+        sp:0.6+Math.random()*1.4,ph:Math.random()*6.28,ang:Math.random()*6.28,
+        c:0,lay:Math.random()});
+    }
+  }
+  window.addEventListener("resize",resize);
+
+  /* color helpers */
+  function hex2rgb(h){
+    var n=parseInt(h.slice(1),16);
+    return[(n>>16)&255,(n>>8)&255,n&255];
+  }
+  function lerp(a,b,t){return a+(b-a)*t;}
+  function bgHex(p){
+    var x=p*N;var i=Math.min(N-2,Math.floor(x));var t=x-i;
+    var ca=hex2rgb(SEASONS[i].h),cb=hex2rgb(SEASONS[i+1].h);
+    var r=Math.round(lerp(ca[0],cb[0],t)),g=Math.round(lerp(ca[1],cb[1],t)),b=Math.round(lerp(ca[2],cb[2],t));
+    return "rgb("+r+","+g+","+b+")";
+  }
+  function luminance(hex){
+    var c=hex2rgb(hex).map(function(v){v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);});
+    return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
+  }
+  function setInk(hex){
+    var lum=luminance(hex);
+    var ink=lum>0.6?"#0a1020":"#fffdf5";
+    document.documentElement.style.setProperty("--ink",ink);
+  }
+
+  /* ---------- scroll state ---------- */
+  var total=0;
+  var progress=0;
+  function measure(){total=document.documentElement.scrollHeight-window.innerHeight;}
+  function onScroll(){
+    var y=window.scrollY||document.documentElement.scrollTop;
+    var p=total>0?Math.min(1,Math.max(0,y/total)):0;
+    progress=p;
+    var bg=bgHex(p);
+    world.style.background=bg;
+    document.documentElement.style.setProperty("--bgcol",bg);
+    setInk(bg);
+    // season index + segment progress
+    var seg=p*N;
+    var idx=Math.min(N-1,Math.floor(seg));
+    var local=seg-idx;
+    hud.innerHTML="season "+(idx+1)+"/4 · "+SEASONS[idx].name+"<br><b>"+Math.round(p*100)+"%</b> scanned";
+    // words : each word's section local progress, slight parallax offsets
+    for(var i=0;i<N;i++){
+      var w=words[i];
+      var wprog=p*N-i-0.5;                // -0.5..0.5 window
+      var sl=wprog+0.5;                    // 0..1 as it passes
+      var op=clamp01(Math.min(sl*2.2,1-sl*2.2+0.08));
+      if(op<0.02){w.style.opacity="0";w.style.visibility="hidden";}
+      else{
+        w.style.opacity=op.toFixed(3);
+        w.style.visibility="visible";
+        var off=(0.5-sl)*80*(1+0.5*i);    // each word drifts at own rate
+        w.style.transform="translate(-50%,calc(-50% + "+off.toFixed(1)+"px))";
+      }
+    }
+    // rail ticks
+    var ticks=document.querySelectorAll(".tick");
+    for(var k=0;k<ticks.length;k++){
+      ticks[k].classList.toggle("on",k===idx||(k===N-1&&p>0.999));
+    }
+  }
+  function clamp01(v){return v<0?0:v>1?1:v;}
+  window.addEventListener("scroll",onScroll,{passive:true});
+
+  resize();measure();onScroll();
+
+  /* ---------- particles ---------- */
+  function drawParticles(dt){
+    var seg=progress*N;
+    var s=Math.min(N-1,Math.floor(seg));
+    var colset=SEASONS[s].parts;
+    var vyBase=SEASONS[s].vy;
+    ctx.clearRect(0,0,W,H);
+    for(var i=0;i<parts.length;i++){
+      var p=parts[i];
+      p.y+=vyBase*p.sp*dt*0.001*H/720;
+      p.ang+=SEASONS[s].sw*dt*0.0006;
+      p.x+=Math.sin(p.ph+p.ang)*0.0004*dt;
+      var wrap=1.06;
+      if(p.lay<0.5){ if(p.y>wrap)p.y=-0.06; }
+      else { if(p.y<-0.06)p.y=wrap; }
+      if(p.x>wrap)p.x=-0.06;if(p.x<-0.06)p.x=wrap;
+      var col=colset[p.c%colset.length];
+      var pm=p.lay<0.5?1.4:0.7;
+      var cx=p.x*W,cy=p.y*H;
+      var r=p.r*pm*DPR*(2.4);
+      ctx.globalAlpha=0.5+p.lay*0.5;
+      ctx.fillStyle=col;
+      ctx.beginPath();
+      ctx.arc(cx,cy,r,0,6.283);
+      ctx.fill();
+      // sparkle tail for winter
+      if(s===0){ctx.globalAlpha=0.25;ctx.fillRect(cx-r*3,cy,r*6,1);}
+    }
+    ctx.globalAlpha=1;
+  }
+  var last=performance.now();
+  function raf(now){
+    var dt=Math.min(50,now-last);last=now;
+    drawParticles(dt);
+    requestAnimationFrame(raf);
+  }
+  requestAnimationFrame(raf);
+
+  /* ---------- rail ticks ---------- */
+  var rail=document.getElementById("rail");
+  for(var i=0;i<N;i++){
+    var tk=document.createElement("button");
+    tk.className="tick";tk.type="button";
+    tk.setAttribute("data-label",SEASONS[i].name);
+    tk.addEventListener("click",function(j){return function(){
+      measure();
+      window.scrollTo({top:total*(j+0.5)/N,behavior:"smooth"});
+    };}(i));
+    rail.appendChild(tk);
+  }
+  onScroll();   // sync tick states after rail is built
+
+  /* ---------- hold = slow-mo wheel ---------- */
+  var holding=false;
+  var hint=document.getElementById("hint");
+  hint.textContent="hold to slow the light";
+  function refreshHint(){
+    hint.classList.toggle("hot",holding);
+  }
+  document.addEventListener("mousedown",function(){holding=true;refreshHint();});
+  document.addEventListener("mouseup",function(){holding=false;refreshHint();});
+  document.addEventListener("touchstart",function(){holding=true;refreshHint();},{passive:true});
+  document.addEventListener("touchend",function(){holding=false;refreshHint();},{passive:true});
+  window.addEventListener("wheel",function(e){
+    if(holding){
+      e.preventDefault();
+      var y=window.scrollY;
+      window.scrollTo(0,y+e.deltaY*0.18);
+    }
+  },{passive:false});
+
+  measure();
+})();
+</script>
+</body>
+</html>

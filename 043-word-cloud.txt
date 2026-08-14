@@ -1,0 +1,5 @@
+TITLE: Word Cloud — A Drifting Poem Garden
+PROMPT: Make a full-screen botanical word cloud: three built-in poems whose words float on individual flow-field paths, sized by frequency weight in cream serif over a deep green-black background. Hovering a word ignites it with an ember glow and shows its definition in a bottom-left panel; clicking plants a small gold sapling glyph beneath it. Poem selector tabs top; word + sapling counter bottom-right. Collision-avoidant relaxed placement, tiny gold leaf dust drifting in the background.
+DESCRIPTION: A contemplative literary garden — words wander like fireflies, definitions read like little koans. Calm, warm, and slow; for readers, collectors of phrases, and people who like quiet screens.
+TECHNIQUES: canvas text rendering, flow-field drift, collision-avoidant placement, size-from-frequency, ember glow on hover, definition tooltip panel, sapling planting
+INTERACTION: hover a word = ignite + definition; click a word = plant a sapling glyph; tabs switch between three poems

@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color Field — Make Your Own Rothko</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { height: 100dvh; overflow: hidden; background: #201712; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #e8e2d5; }
+  #canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .plaque { position: fixed; left: 22px; bottom: 18px; color: rgba(232,226,213,0.75); font-variant: small-caps; letter-spacing: .18em; font-size: 12px; pointer-events: none; }
+  .plaque b { color: #d8c8a8; }
+  .plaque small { display: block; font-variant: normal; letter-spacing: .05em; font-size: 10px; color: rgba(232,226,213,0.4); margin-top: 3px; }
+  .rail { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; z-index: 10; }
+  .chip { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(232,226,213,0.35); cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  .chip:hover { transform: scale(1.12); }
+  .chip.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,0.12), 0 0 22px rgba(255,255,255,0.3); transform: scale(1.05); }
+  .chip.sep { height: 1px; width: 30px; border: none; border-radius: 0; background: rgba(232,226,213,0.18); cursor: default; }
+  .act { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(232,226,213,0.35); background: rgba(232,226,213,0.06); color: #e8e2d5; font-size: 13px; cursor: pointer; transition: all .2s ease; display: flex; align-items: center; justify-content: center; letter-spacing: 0; }
+  .act:hover { border-color: rgba(232,226,213,0.8); background: rgba(232,226,213,0.16); transform: scale(1.05); }
+  .act.danger:hover { border-color: #d86a5a; color: #f0b0a0; background: rgba(216,106,90,0.12); }
+  .label { position: fixed; right: 60px; top: 50%; transform: translateY(-50%); color: rgba(232,226,213,0.4); font-variant: small-caps; font-size: 10px; letter-spacing: .12em; pointer-events: none; }
+  .label span { display: block; margin: 7px 0; text-align: right; }
+  @media (max-width: 640px) { .rail { right: 10px; } .plaque { left: 14px; bottom: 12px; } .label { display: none; } }
+</style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div class="plaque"><b id="regime">Warm</b> regime · <span id="layers">0</span> layers <small>click and drag to paint translucent fields — hold to shift color</small></div>
+  <div class="rail" id="rail"></div>
+  <div class="label"><span>regimes</span><span>undo</span><span>clear</span><span>hang it</span></div>
+<script>
+(function () {
+  "use strict";
+  var cvs = document.getElementById("canvas"), ctx = cvs.getContext("2d");
+  var W = 0, H = 0, DPR = 1;
+  var base = null, bctx = null, primeSnapshot = null;
+  var layers = [];          // live (uncommitted) drawing layers
+  var undoStack = [];       // ImageData snapshots of committed base
+  var REGIMES = {
+    Warm: ["#7a3b24", "#a0522d", "#c66a3d", "#5c2e1f", "#8a4a2e", "#b06a3a"],
+    Cool: ["#3b5fb6", "#2a9d8f", "#40b0c0", "#1e4c6b", "#5a8fd0", "#20c4dc"],
+    Mono: ["#2e2e30", "#4a4a4e", "#6f6f74", "#1f1f21", "#56565b", "#88888e"]
+  };
+  var regime = "Warm";
+  var palette = REGIMES.Warm;
+  var colorIdx = 0;
+  var field = null;   // active painting field
+  var heldSince = 0;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cvs.width = Math.round(W * DPR); cvs.height = Math.round(H * DPR);
+    cvs.style.width = W + "px"; cvs.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    primeCanvas();
+  }
+
+  function primeCanvas() {
+    base = document.createElement("canvas");
+    base.width = Math.round(W * DPR); base.height = Math.round(H * DPR);
+    bctx = base.getContext("2d");
+    bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    var g = bctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#241b14");
+    g.addColorStop(0.55, "#1b130e");
+    g.addColorStop(1, "#150f0c");
+    bctx.fillStyle = g;
+    bctx.fillRect(0, 0, W, H);
+    primeSnapshot = bctx.getImageData(0, 0, base.width, base.height);
+    undoStack = [primeSnapshot];
+    layers = [];
+    render();
+    updateStats();
+  }
+
+  function render() {
+    ctx.drawImage(base, 0, 0, base.width, base.height);
+    for (var i = 0; i < layers.length; i++) drawLayer(layers[i], ctx);
+  }
+
+  function bloomFactor(l) {
+    var age = performance.now() - l.born;
+    var k = Math.min(1, age / 600);
+    // ease-out cubic in, then full
+    var e = 1 - Math.pow(1 - k, 3);
+    return e;
+  }
+
+  function drawLayer(l, c) {
+    var b = bloomFactor(l);
+    if (b <= 0.003) return;
+    var cx = l.x + l.w / 2, cy = l.y + l.h / 2;
+    var sw = l.w * (0.6 + 0.4 * b), sh = l.h * (0.6 + 0.4 * b);
+    c.save();
+    c.globalCompositeOperation = "source-over";
+    c.globalAlpha = l.alpha * b;
+    c.shadowColor = "rgba(0,0,0,0)";
+    c.shadowBlur = 0;
+    c.shadowOffsetX = 0; c.shadowOffsetY = 0;
+    // soft field: big blurred rect via shadowBlur + gradient fill
+    var g = c.createLinearGradient(l.x, cy - sh / 2, l.x, cy + sh / 2);
+    g.addColorStop(0, l.colors[0]);
+    g.addColorStop(0.5, l.colors[1]);
+    g.addColorStop(1, l.colors[2]);
+    c.fillStyle = g;
+    c.shadowColor = "rgba(0,0,0,0.001)";
+    c.shadowBlur = Math.max(0, Math.round(0.1 * Math.max(sw, sh, 10)) * b);
+    c.fillRect(cx - sw / 2, cy - sh / 2, sw, sh);
+    c.shadowBlur = 0;
+    // occasionally a horizon line sweeps across the field
+    if (l.horizon) {
+      c.strokeStyle = "rgba(230,220,200," + (0.5 * b) + ")";
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(l.x - sw / 2, cy + sh * 0.1);
+      c.lineTo(l.x + sw / 2, cy + sh * 0.1);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function commit() {
+    if (!field) return;
+    // paint full-opacity version onto base, save snapshot
+    var l = field;
+    var b = bloomFactor(l);
+    var sctx = bctx;
+    sctx.globalAlpha = 1;
+    var g = sctx.createLinearGradient(l.x, l.y - l.h / 2, l.x, l.y + l.h / 2);
+    g.addColorStop(0, l.colors[0]);
+    g.addColorStop(0.5, l.colors[1]);
+    g.addColorStop(1, l.colors[2]);
+    sctx.fillStyle = g;
+    sctx.fillRect(l.x - l.w / 2, l.y - l.h / 2, l.w, l.h);
+    if (l.horizon) {
+      sctx.strokeStyle = "rgba(230,220,200,0.5)";
+      sctx.lineWidth = 1;
+      sctx.beginPath();
+      sctx.moveTo(l.x - l.w / 2, l.y);
+      sctx.lineTo(l.x + l.w / 2, l.y);
+      sctx.stroke();
+    }
+    undoStack.push(bctx.getImageData(0, 0, base.width, base.height));
+    if (undoStack.length > 50) undoStack.shift();
+    layers = [];
+    render();
+    updateStats();
+  }
+
+  function updateStats() {
+    document.getElementById("regime").textContent = regime;
+    document.getElementById("layers").textContent = (layers.length + (undoStack.length - 1));
+  }
+
+  /* ---- input ---- */
+  cvs.addEventListener("pointerdown", function (e) {
+    var x = e.clientX, y = e.clientY;
+    field = {
+      x0: x, y0: y, x: x, y: y, born: performance.now(), alpha: 0,
+      colors: pickColors(), horizon: Math.random() < 0.18
+    };
+    heldSince = performance.now();
+    progressField(x, y);
+  });
+  window.addEventListener("pointermove", function (e) {
+    if (field) progressField(e.clientX, e.clientY);
+  });
+  window.addEventListener("pointerup", function () { commit(); field = null; });
+
+  function progressField(x, y) {
+    field.x = x; field.y = y;
+    field.w = Math.abs(x - field.x0) || 8;
+    field.h = Math.abs(y - field.y0) || 8;
+    var diag = Math.sqrt(field.w * field.w + field.h * field.h);
+    field.alpha = Math.min(0.4, 0.08 + diag / 9000);
+    // hold to shift color: every 400ms painted color advances along palette
+    var hold = performance.now() - heldSince;
+    var shift = Math.floor(hold / 400);
+    if (shift > 0 && !field._shifted) { field._shifted = shift; colorIdx = (colorIdx + shift) % palette.length; field.colors = pickColors(); }
+  }
+
+  function pickColors() {
+    var i = colorIdx % palette.length;
+    var a = palette[i], b = palette[(i + 1) % palette.length], c = palette[(i + 2) % palette.length];
+    return [a, b, c];
+  }
+
+  /* ---- rail ---- */
+  function buildRail() {
+    var rail = document.getElementById("rail");
+    rail.innerHTML = "";
+    // regime chips
+    Object.keys(REGIMES).forEach(function (k) {
+      var chip = document.createElement("button");
+      chip.className = "chip" + (k === regime ? " on" : "");
+      chip.title = k + " regime";
+      chip.style.background = "linear-gradient(135deg, " + kColors(k) + ")";
+      chip.addEventListener("click", function () { regime = k; palette = REGIMES[k]; colorIdx = 0; buildRail(); paintOverBase(); });
+      rail.appendChild(chip);
+    });
+    // separator
+    var sep = document.createElement("div"); sep.className = "chip sep"; rail.appendChild(sep);
+    // undo
+    var u = document.createElement("button"); u.className = "act"; u.textContent = "⟲"; u.title = "undo";
+    u.addEventListener("click", undo);
+    rail.appendChild(u);
+    // clear
+    var cl = document.createElement("button"); cl.className = "act act danger"; cl.textContent = "✕"; cl.title = "clear";
+    cl.addEventListener("click", clearAll);
+    rail.appendChild(cl);
+    // hang it
+    var h = document.createElement("button"); h.className = "act"; h.textContent = "↧"; h.title = "hang it (download PNG)";
+    h.addEventListener("click", hangIt);
+    rail.appendChild(h);
+  }
+
+  function kColors(k) {
+    var p = REGIMES[k];
+    return p[0] + ", " + p[1] + ", " + p[2];
+  }
+
+  function paintOverBase() {
+    /* keep existing committed layers: repaint base from undo stack tail */
+    if (undoStack.length) {
+      bctx.putImageData(undoStack[undoStack.length - 1], 0, 0);
+      render();
+    }
+  }
+
+  function undo() {
+    if (undoStack.length > 1) {
+      undoStack.pop();
+      bctx.putImageData(undoStack[undoStack.length - 1], 0, 0);
+    }
+    layers = [];
+    render();
+    updateStats();
+  }
+
+  function clearAll() {
+    bctx.putImageData(primeSnapshot, 0, 0);
+    undoStack = [primeSnapshot];
+    layers = [];
+    render();
+    updateStats();
+  }
+
+  function hangIt() {
+    render();
+    var url = cvs.toDataURL("image/png");
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "color-field.png";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  buildRail();
+  resize();
+  window.addEventListener("resize", resize);
+})();
+</script>
+</body>
+</html>

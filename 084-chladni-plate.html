@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>084 — chladni plate</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    overflow: hidden; background: #101114;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #8a8f99;
+  }
+  canvas#plate { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #cap {
+    position: fixed; left: max(16px, 3vw); bottom: 16px; z-index: 5;
+    font-size: clamp(10px, 1.7vw, 12px); letter-spacing: .18em; text-transform: uppercase;
+  }
+  #cap b { display: block; font-size: clamp(15px, 2.6vw, 21px); letter-spacing: .22em; color: #e9e7e0; margin-bottom: 3px; }
+  #ctrl {
+    position: fixed; right: max(14px, 2.4vw); top: 16px; z-index: 5; width: clamp(160px, 24vw, 230px);
+    background: rgba(18,19,23,.82); border: 1px solid #26272d; border-radius: 10px; padding: 12px 14px;
+    backdrop-filter: blur(5px);
+  }
+  #ctrl label { display: block; font-size: 9px; letter-spacing: .16em; color: #6e7380; margin: 8px 0 2px; text-transform: uppercase; }
+  #ctrl label b { float: right; color: #e8dcc8; font-weight: 700; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: transparent; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: #26272d; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    margin-top: -4px; background: #e8dcc8; border: 2px solid #101114; }
+  input[type=range]:focus-visible { outline: 0; }
+  input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(232,220,200,.3); }
+  #modes { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+  #modes button {
+    flex: 1 1 30%; background: #1c1d22; color: #c7bfa8; border: 1px solid #2d2e35;
+    font-family: inherit; font-size: 10px; padding: 6px 0; border-radius: 6px; cursor: pointer;
+    transition: background .18s, border-color .18s, transform .12s, color .18s;
+  }
+  #modes button:hover { border-color: #e8dcc8; color: #fff; }
+  #modes button:active { transform: translateY(1px); }
+  #modes button:focus-visible { outline: 2px solid #e8dcc8; outline-offset: 2px; }
+  #actions { display: flex; gap: 6px; margin-top: 8px; }
+  #actions button {
+    flex: 1; background: #1c1d22; color: #cfc7b0; border: 1px solid #2d2e35;
+    font-family: inherit; font-size: 10px; letter-spacing: .12em; padding: 8px 0; border-radius: 6px; cursor: pointer;
+    transition: background .18s, border-color .18s, transform .12s;
+  }
+  #actions button:hover { border-color: #8b93a4; color: #fff; }
+  #actions button:active { transform: translateY(1px); }
+  #actions button:focus-visible { outline: 2px solid #8b93a4; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<canvas id="plate"></canvas>
+<div id="cap"><b>CHLADNI PLATE</b>sand finds the still lines &middot; click the plate for a thump</div>
+<div id="ctrl">
+  <label>a &middot; x-modes <b id="aval">2.00</b></label>
+  <input type="range" id="sla" min="1" max="8" step="0.05" value="2">
+  <label>b &middot; y-modes <b id="bval">2.00</b></label>
+  <input type="range" id="slb" min="1" max="8" step="0.05" value="2">
+  <div id="modes">
+    <button data-a="1" data-b="1">1:1</button>
+    <button data-a="2" data-b="3">2:3</button>
+    <button data-a="3" data-b="3">3:3</button>
+    <button data-a="3" data-b="4">3:4</button>
+    <button data-a="4" data-b="5">4:5</button>
+    <button data-a="5" data-b="5">5:5</button>
+  </div>
+  <div id="actions">
+    <button id="sweep">sweep</button>
+    <button id="thump">thump</button>
+    <button id="reset">reset</button>
+  </div>
+</div>
+<script>
+"use strict";
+const cv = document.getElementById("plate");
+const ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + "px"; cv.style.height = H + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  layoutPlate();
+}
+window.addEventListener("resize", resize);
+
+/* plate geometry: centered square */
+let pl = { x: 0, y: 0, s: 200 };
+function layoutPlate() {
+  const s = Math.min(W * 0.62, H * 0.72);
+  pl = { x: (W - s) / 2, y: (H - s) / 2 - 10, s: s };
+}
+
+/* grains stored in normalized plate coords u,v in [0,1] */
+const GRAINS = 1700;
+let grains = [];
+function scatterGrains() {
+  grains = [];
+  for (let i = 0; i < GRAINS; i++) {
+    grains.push({ u: Math.random(), v: Math.random(), s: 0.7 + Math.random() * 0.9 });
+  }
+}
+
+let a = 2, b = 2, sweepOn = false, t = 0;
+function amplitude(u, v, aa, bb) {
+  return Math.abs(Math.sin(Math.PI * aa * u) * Math.sin(Math.PI * bb * v));
+}
+function ampAtNormalized(u, v) {
+  return amplitude(u, v, a, b) * (0.85 + 0.15 * Math.sin(t * 0.004));
+}
+
+/* per-grain relaxation toward nodes */
+function stepGrain(g) {
+  const amp = ampAtNormalized(g.u, g.v);
+  // bias the random step toward the local node (negative gradient), 55% of the push
+  const e = 0.004;
+  const ax = ampAtNormalized(Math.min(1, g.u + e), g.v);
+  const ay = ampAtNormalized(g.u, Math.min(1, g.v + e));
+  const du = -(ax - amp) / e;
+  const dv = -(ay - amp) / e;
+  const dl = Math.hypot(du, dv) || 1;
+  // wander size grows with amplitude: nodes are "sticky"
+  const step = (0.16 + amp * 3.4) / GRAIN_SPEED;
+  if (Math.random() < 0.62) {
+    g.u += du / dl * step;
+    g.v += dv / dl * step;
+  } else {
+    const th = Math.random() * Math.PI * 2;
+    g.u += Math.cos(th) * step;
+    g.v += Math.sin(th) * step;
+  }
+  // hard containment + mild friction to keep grains on the plate
+  if (g.u < 0) g.u = 0; else if (g.u > 1) g.u = 1;
+  if (g.v < 0) g.v = 0; else if (g.v > 1) g.v = 1;
+}
+const GRAIN_SPEED = 26;
+
+/* thump: grains jump once then settle */
+let thumpT = -1;
+function thump() { thumpT = 0;
+  for (const g of grains) { g.s = 0.6 + Math.random() * 1.4; } }
+
+/* sweep: ride frequency across the range */
+let swT = 0;
+function activateSweep() { sweepOn = !sweepOn; document.getElementById("sweep").textContent = sweepOn ? "stop" : "sweep"; }
+
+/* resonance: how close to an integer mode */
+function reson() {
+  const da = Math.abs(a - Math.round(a)), db = Math.abs(b - Math.round(b));
+  return Math.exp(-(da * da + db * db) * 9);
+}
+
+/* ---------- drawing ---------- */
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  // backdrop
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#17181c"); bg.addColorStop(1, "#0e0f12");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  // distant grid
+  ctx.strokeStyle = "rgba(120,130,150,0.07)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x < W; x += 46) { ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H); }
+  for (let y = 0; y < H; y += 46) { ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); }
+  ctx.stroke();
+
+  const { x: px, y: py, s: ps } = pl;
+  // plate body
+  const rr = 10;
+  ctx.fillStyle = "#17181c";
+  roundRect(px, py, ps, ps, rr); ctx.fill();
+  ctx.strokeStyle = "#2e3036"; ctx.lineWidth = 2; roundRect(px, py, ps, ps, rr); ctx.stroke();
+  // plate grid
+  ctx.strokeStyle = "rgba(70,74,84,0.22)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  const step = ps / 24;
+  for (let i = 1; i < 24; i++) {
+    ctx.moveTo(px + i * step, py); ctx.lineTo(px + i * step, py + ps);
+    ctx.moveTo(px, py + i * step); ctx.lineTo(px + ps, py + i * step);
+  }
+  ctx.stroke();
+  // resonance glow ring
+  const r = reson();
+  if (r > 0.04) {
+    ctx.strokeStyle = "rgba(238,214,160," + (r * 0.85).toFixed(3) + ")";
+    ctx.lineWidth = 3 + r * 3;
+    roundRect(px - 6, py - 6, ps + 12, ps + 12, rr + 6); ctx.stroke();
+    const rg = ctx.createRadialGradient(px + ps / 2, py + ps / 2, ps * 0.3, px + ps / 2, py + ps / 2, ps * 0.82);
+    rg.addColorStop(0, "rgba(238,214,160,0)"); rg.addColorStop(1, "rgba(238,214,160," + (r * 0.06).toFixed(3) + ")");
+    ctx.fillStyle = rg; ctx.fillRect(px - 6, py - 6, ps + 12, ps + 12);
+  }
+
+  // grains
+  ctx.fillStyle = "#e8dcc8";
+  for (const g of grains) {
+    const gx = px + g.u * ps, gy = py + g.v * ps;
+    // shadowed tip look
+    ctx.globalAlpha = 0.9;
+    ctx.fillRect(gx, gy, g.s, g.s);
+  }
+  ctx.globalAlpha = 1;
+
+  // readout inside plate bottom
+  ctx.fillStyle = "rgba(150,156,168,0.55)";
+  ctx.font = "10px ui-monospace, Menlo, Consolas, monospace";
+  ctx.textAlign = "center";
+  ctx.fillText("mode " + a.toFixed(2) + " / " + b.toFixed(2), px + ps / 2, py + ps - 12);
+  ctx.textAlign = "left";
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function frame() {
+  t++;
+  // sweep the frequency if active
+  if (sweepOn) {
+    swT += 0.004;
+    const k = 8;
+    const ph = swT * Math.PI * 2 / (k * 2.6);
+    a = 1 + (Math.sin(ph) * 0.5 + 0.5) * 6;
+    b = 1 + (Math.sin(ph * 0.7 + 1.3) * 0.5 + 0.5) * 6;
+    document.getElementById("sla").value = a; document.getElementById("slb").value = b;
+    document.getElementById("aval").textContent = a.toFixed(2);
+    document.getElementById("bval").textContent = b.toFixed(2);
+  }
+  // relax grains
+  for (let i = 0; i < GRAINS; i++) stepGrain(grains[i]);
+  if (thumpT >= 0 && thumpT < 40) thumpT++;
+  draw();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+const sla = document.getElementById("sla"), slb = document.getElementById("slb");
+sla.addEventListener("input", (e) => { sweepOn = false; document.getElementById("sweep").textContent = "sweep"; a = parseFloat(e.target.value); document.getElementById("aval").textContent = a.toFixed(2); });
+slb.addEventListener("input", (e) => { sweepOn = false; document.getElementById("sweep").textContent = "sweep"; b = parseFloat(e.target.value); document.getElementById("bval").textContent = b.toFixed(2); });
+document.querySelectorAll("#modes button").forEach(btn => btn.addEventListener("click", () => {
+  sweepOn = false; document.getElementById("sweep").textContent = "sweep";
+  a = parseFloat(btn.dataset.a); b = parseFloat(btn.dataset.b);
+  sla.value = a; slb.value = b;
+  document.getElementById("aval").textContent = a.toFixed(2);
+  document.getElementById("bval").textContent = b.toFixed(2);
+}));
+document.getElementById("sweep").addEventListener("click", activateSweep);
+document.getElementById("thump").addEventListener("click", thump);
+document.getElementById("reset").addEventListener("click", () => { sweepOn = false; a = 2; b = 2; sla.value = 2; slb.value = 2;
+  document.getElementById("aval").textContent = "2.00"; document.getElementById("bval").textContent = "2.00";
+  scatterGrains(); });
+
+cv.addEventListener("pointerdown", (e) => {
+  const r = cv.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  if (mx >= pl.x && mx <= pl.x + pl.s && my >= pl.y && my <= pl.y + pl.s) thump();
+});
+window.addEventListener("keydown", (e) => {
+  const st = 0.05;
+  if (e.key === "ArrowRight") { a = Math.min(8, a + st); sla.value = a; document.getElementById("aval").textContent = a.toFixed(2); sweepOn = false; }
+  if (e.key === "ArrowLeft")  { a = Math.max(1, a - st); sla.value = a; document.getElementById("aval").textContent = a.toFixed(2); sweepOn = false; }
+  if (e.key === "ArrowUp")    { b = Math.min(8, b + st); slb.value = b; document.getElementById("bval").textContent = b.toFixed(2); sweepOn = false; }
+  if (e.key === "ArrowDown")  { b = Math.max(1, b - st); slb.value = b; document.getElementById("bval").textContent = b.toFixed(2); sweepOn = false; }
+});
+
+resize(); scatterGrains();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

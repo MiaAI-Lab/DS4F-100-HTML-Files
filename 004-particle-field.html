@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PARTICLE FIELD n°004</title>
+<style>
+:root{
+  --panel:#3a4a6a;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  overflow:hidden;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+canvas{display:block;}
+
+/* HUD layer */
+.hud{position:fixed;z-index:5;padding:14px 18px;font-size:clamp(.6rem,1.3vw,.78rem);letter-spacing:.18em;text-transform:uppercase;user-select:none;}
+.hud .dot{display:inline-block;width:9px;height:9px;margin-right:9px;border-radius:50%;background:currentColor;vertical-align:baseline;}
+.top-left{top:14px;left:16px;font-size:clamp(.68rem,1.6vw,.9rem);font-weight:700;}
+.top-left small{display:block;font-weight:400;letter-spacing:.12em;opacity:.75;margin-top:3px;}
+.top-right{top:14px;right:16px;text-align:right;}
+.bottom-right{bottom:16px;right:14px;display:flex;gap:8px;}
+.mood-btn{
+  border:1px solid rgba(255,255,255,.55);
+  background:rgba(255,255,255,.08);
+  color:inherit;
+  padding:8px 16px;
+  font:inherit;
+  letter-spacing:.16em;
+  text-transform:uppercase;
+  cursor:pointer;
+  transition:transform .15s ease, box-shadow .25s ease, background .25s;
+}
+.mood-btn:hover{transform:translateY(-2px);}
+.mood-btn.active{background:#fff;color:#111;border-color:#fff;box-shadow:0 0 18px rgba(255,255,255,.35);}
+.bottom-left{bottom:16px;left:16px;opacity:.65;}
+@media (max-width:560px){
+  .top-right{display:none;}
+  .bottom-right{left:14px;right:14px;justify-content:center;}
+}
+</style>
+</head>
+<body>
+<canvas id="field"></canvas>
+
+<div class="hud top-left" id="title">
+  <span class="dot" id="dot"></span>PARTICLE FIELD — 3 MOODS
+  <small>day / dusk / night</small>
+</div>
+<div class="hud top-right" id="count">0 particles</div>
+<div class="hud bottom-left" id="hint">push the field with your cursor</div>
+<div class="hud bottom-right" id="moods">
+  <button class="mood-btn" data-mood="day">Day</button>
+  <button class="mood-btn" data-mood="dusk">Dusk</button>
+  <button class="mood-btn" data-mood="night">Night</button>
+</div>
+
+<script>
+(function(){
+  var canvas=document.getElementById('field');
+  var ctx=canvas.getContext('2d');
+  var W=0,H=0,DPR=1;
+
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth; H=window.innerHeight;
+    canvas.width=W*DPR; canvas.height=H*DPR;
+    canvas.style.width=W+'px'; canvas.style.height=H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    var n=~~(W*H/960); n=Math.max(600,Math.min(n,1800));
+    while(particles.length>n) particles.pop();
+    while(particles.length<n) particles.push(newP());
+    document.getElementById('count').textContent=n+' particles';
+  }
+
+  function newP(){
+    return {
+      x:Math.random()*W, y:Math.random()*H,
+      vx:0, vy:0,
+      ph:Math.random()*Math.PI*2,
+      c:[0,0,0], tc:[0,0,0], f:Math.random(),
+      s:1+Math.random()*1.6
+    };
+  }
+
+  // mood palettes
+  var MOODS={
+    day:  {bg:[127,209,255], p1:[30,58,138],   p2:[30,58,138]},
+    dusk: {bg:[255,158,100], p1:[91,33,182],   p2:[114,45,205]},
+    night:{bg:[10,10,18],    p1:[167,139,250], p2:[34,211,238]}
+  };
+  var mood='day';
+  var cur={bg:[127,209,255], p1:[30,58,138], p2:[30,58,138]};
+  var target={bg:[127,209,255], p1:[30,58,138], p2:[30,58,138]};
+  var prev={bg:[127,209,255], p1:[30,58,138], p2:[30,58,138]};
+  var t0=0, transition=0; // [0..1]
+  var particles=[];
+  var mouse={x:-9999,y:-9999,inside:false};
+
+  document.addEventListener('pointermove',function(e){
+    mouse.x=e.clientX; mouse.y=e.clientY; mouse.inside=true;
+  },{passive:true});
+  document.addEventListener('pointerleave',function(){mouse.inside=false;});
+  document.addEventListener('pointercancel',function(){mouse.inside=false;});
+
+  function setMood(m){
+    if(m===mood && transition>=1) return;
+    mood=m;
+    prev.bg=cur.bg.slice(); prev.p1=cur.p1.slice(); prev.p2=cur.p2.slice();
+    target=MOODS[m];
+    transition=0; t0=performance.now();
+  }
+  setMood('day');
+
+  document.querySelectorAll('.mood-btn').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      document.querySelectorAll('.mood-btn').forEach(function(b){b.classList.remove('active');});
+      btn.classList.add('active');
+      setMood(btn.dataset.mood);
+    });
+  });
+
+  var last=performance.now();
+  function frame(now){
+    var dt=Math.min((now-last)/1000,0.05); last=now;
+    resizeCheap(dt);
+
+    // ease palette transition (fixed 1.2s window)
+    if(transition<1){
+      transition=Math.min(1,(now-t0)/1200);
+      var e=1-Math.pow(1-transition,3);
+      // lerp each channel
+      for(var ch=0;ch<3;ch++){
+        cur.bg[ch]=prev.bg[ch]+(target.bg[ch]-prev.bg[ch])*e;
+        cur.p1[ch]=prev.p1[ch]+(target.p1[ch]-prev.p1[ch])*e;
+        cur.p2[ch]=prev.p2[ch]+(target.p2[ch]-prev.p2[ch])*e;
+      }
+    }
+
+    var bg='rgba('+cur.bg[0]+','+cur.bg[1]+','+cur.bg[2]+',1)';
+    ctx.globalCompositeOperation='source-over';
+    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+
+    // --- update & draw particles ---
+    var i,j,v;
+    ctx.globalCompositeOperation='lighter';
+    for(i=0;i<particles.length;i++){
+      var p=particles[i];
+      // swirl vortex around canvas center + brownian
+      var dx=p.x-W/2, dy=p.y-H/2, d=Math.sqrt(dx*dx+dy*dy)||1;
+      var tang=-0.9, cent=0.12; // tangential speed, slight inward pull — avoid collapse at center
+      p.vx += (-dy/d)*tang*dt + (-dx/d)*cent*dt + (Math.random()-0.5)*4*dt;
+      p.vy += ( dx/d)*tang*dt + (-dy/d)*cent*dt + (Math.random()-0.5)*4*dt;
+      // mouse repulse
+      if(mouse.inside){
+        var mx=p.x-mouse.x, my=p.y-mouse.y, md=Math.sqrt(mx*mx+my*my);
+        if(md<130 && md>0.001){
+          var f=(1-md/130)*900;
+          p.vx+=mx/md*f*dt; p.vy+=my/md*f*dt;
+        }
+      }
+      // integrate with damping
+      p.vx*=0.96; p.vy*=0.96;
+      p.x+=p.vx*dt*60; p.y+=p.vy*dt*60;
+      p.ph+=dt*0.6;
+      // average toward target color
+      var rc1=cur.p1, rc2=cur.p2;
+      p.tc[0]=(rc1[0]+(rc2[0]-rc1[0])*p.f);
+      p.tc[1]=(rc1[1]+(rc2[1]-rc1[1])*p.f);
+      p.tc[2]=(rc1[2]+(rc2[2]-rc1[2])*p.f);
+      for(v=0;v<3;v++) p.c[v]+=(p.tc[v]-p.c[v])*0.04;
+      // wrap around edges
+      if(p.x<0) p.x+=W; if(p.x>W) p.x-=W;
+      if(p.y<0) p.y+=H; if(p.y>H) p.y-=H;
+    }
+
+    // links first (under dots), capped neighbor window
+    var L2=160*160;
+    ctx.lineWidth=1;
+    for(i=0;i<particles.length;i++){
+      var a=particles[i];
+      var maxJ=Math.min(particles.length, i+40);
+      for(j=i+1;j<maxJ;j++){
+        var b=particles[j];
+        var ddx=a.x-b.x, ddy=a.y-b.y;
+        var d2=ddx*ddx+ddy*ddy;
+        if(d2<L2){
+          var d=Math.sqrt(d2);
+          var al=(1-d/160)*0.16;
+          var col='rgba('+((a.c[0]+b.c[0])/2|0)+','+((a.c[1]+b.c[1])/2|0)+','+((a.c[2]+b.c[2])/2|0)+','+al+')';
+          ctx.strokeStyle=col;
+          ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+        }
+      }
+    }
+
+    // dots
+    for(i=0;i<particles.length;i++){
+      var p=particles[i];
+      var r=p.s*(1+0.25*Math.sin(p.ph*1.7));
+      var col='rgba('+(p.c[0]|0)+','+(p.c[1]|0)+','+(p.c[2]|0)+',0.9)';
+      ctx.fillStyle=col;
+      ctx.beginPath();ctx.arc(p.x,p.y,r,0,6.2832);ctx.fill();
+    }
+    ctx.globalCompositeOperation='source-over';
+
+    requestAnimationFrame(frame);
+  }
+  function resizeCheap(dt){ /* handled by resize; no-op */ }
+  window.addEventListener('resize',function(){W=0;resize();requestAnimationFrame(frame);});
+  resize(); // initial setup allocates particles
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

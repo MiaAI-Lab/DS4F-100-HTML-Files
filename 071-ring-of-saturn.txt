@@ -1,0 +1,25 @@
+TITLE: Ring of Saturn
+PROMPT: A single 3.4 ratio black page shows Saturn in a dark void, ring composed
+of thousands of tiny ice-grains that rotate at Keplerian speed (inner ring faster),
+density waves moving through them. Lay out a full-screen tilted planet view, a
+comet launcher aimed by click-drag, and a mono HUD with stats. Space #030408,
+banded amber planet #f3e0c6 to #5b4227, rings opalescent white, comet trail cyan.
+Render rings as per-band rotating particle points with foreshortened tilt and a
+radial shockwave on comet impact.
+DESCRIPTION: An ambient physics diorama of Saturn's rings — opalescent grain
+particles orbit the banded amber planet at true Keplerian speed, inner bands
+lapping the outer. Firing comets from the launcher smashes impact shockwaves into
+the ring structure, flinging grains in ripples, before the rings settle to calm.
+The purpose-built mono HUD (grains, impacts, wave state) frames it as an
+instrument panel for a telescope room. Aimed at the curious astronomer: a page
+you could watch for ten minutes or hand to a child who wants to shoot comets at
+planets. Calm, lavish, and a little playful.
+TECHNIQUES: per-band Keplerian rotation, large particle field on canvas,
+radial shockwave displacement, foreshortened ring tilt (elliptical projection),
+banded-planet gradient shading with sinusoidal band flicker, additive-less
+opalescent grain dots, CSS atmosphere rim glow, pulse HUD, keybind R reset,
+canvas DPR-aware fit.
+INTERACTION: click-drag anywhere = aim the comet launcher (dotted aim line
+follows the cursor), release = fire; comet impact on the ring fires a density
+shockwave and scatters grains; Reset Rings button or R restores the ring plain;
+the scene runs continuously by itself; stats update every 250 ms.

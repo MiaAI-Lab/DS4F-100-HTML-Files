@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Cloud — Three Poems</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { height: 100dvh; overflow: hidden; background: #0f2418; font-family: Georgia, "Times New Roman", serif; color: #f5eedb; -webkit-font-smoothing: antialiased; }
+  #garden { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .tabs { position: fixed; top: 22px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 10; font: 500 12px/1 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; letter-spacing: .14em; text-transform: uppercase; }
+  .tab { padding: 9px 16px; border-radius: 999px; background: rgba(223,177,92,0.08); border: 1px solid rgba(223,177,92,0.25); color: rgba(245,238,219,0.55); cursor: pointer; transition: all .3s ease; }
+  .tab:hover { border-color: rgba(223,177,92,0.55); color: rgba(245,238,219,0.9); }
+  .tab.on { background: rgba(223,177,92,0.22); color: #ffd9a0; border-color: #dfb15c; box-shadow: 0 0 18px rgba(223,177,92,0.25); }
+  .def { position: fixed; left: 24px; bottom: 22px; max-width: 340px; z-index: 10; min-height: 52px; }
+  .def .nk { font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: rgba(223,177,92,0.8); margin-bottom: 4px; }
+  .def p { font-size: 15px; line-height: 1.5; color: rgba(245,238,219,0.92); font-style: italic; }
+  .def .learn { font-size: 11px; margin-top: 4px; color: rgba(245,238,219,0.4); font-style: normal; letter-spacing: .06em; }
+  .count { position: fixed; right: 24px; bottom: 18px; font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: rgba(245,238,219,0.35); z-index: 10; text-align: right; }
+  .count b { color: #dfb15c; font-weight: normal; }
+  @media (max-width: 680px) { .tabs { top: 12px; left: 50%; transform: translateX(-50%); width: 92%; justify-content: center; flex-wrap: wrap; } .tabs .tab { padding: 8px 12px; font-size: 10px; } .def { left: 14px; right: 14px; max-width: none; bottom: 14px; } .count { right: 14px; bottom: 6px; } }
+</style>
+</head>
+<body>
+  <canvas id="garden"></canvas>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="def" id="def"><span class="nk">hover a word</span><p class="learn">poem · hover to read definitions, click to plant a sapling</p></div>
+  <div class="count" id="count"></div>
+<script>
+(function () {
+  "use strict";
+  var cvs = document.getElementById("garden"), ctx = cvs.getContext("2d");
+  var W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cvs.width = Math.round(W * DPR); cvs.height = Math.round(H * DPR);
+    cvs.style.width = W + "px"; cvs.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    buildTabs();
+    layoutPoem();
+  }
+
+  /* ----- poem data ----- */
+  var POEMS = {
+    autumn: {
+      title: "Autumn",
+      words: { leaf: 9, wind: 8, amber: 7, gold: 6, fall: 5, tree: 4, frost: 3, dusk: 3, oak: 2, mist: 2, harvest: 1 },
+      defs: {
+        leaf: "a green thing gone gold", wind: "the loudest quiet", amber: "fossilized sunshine", gold: "time stored in trees",
+        fall: "every leaf's career" , tree: "the slow architecture of a woodland", frost: "morning's edge", dusk: "the day signing off",
+        oak: "a tree that keeps its temper", mist: "softness over the river", harvest: "the season's invoice"
+      }
+    },
+    tide: {
+      title: "Tide",
+      words: { wave: 9, moon: 8, salt: 7, drift: 6, foam: 5, tide: 4, sand: 3, shell: 3, kelp: 2, swell: 2, buoy: 1 },
+      defs: {
+        wave: "the sea stretching", moon: "a tide's metronome", salt: "the ocean's memory", drift: "going where the water goes",
+        foam: "the sea's handwriting", tide: "the breathing of the world", sand: "crushed mountains, patiently", shell: "a house the sea abandoned",
+        kelp: "the deep's forest", swell: "a promise of a wave", buoy: "a point of hope"
+      }
+    },
+    lantern: {
+      title: "Lantern",
+      words: { glow: 9, light: 8, flame: 7, night: 6, wick: 5, lantern: 4, firefly: 3, dusk: 3, ember: 2, ray: 2, spark: 1 },
+      defs: {
+        glow: "light making friends with shadow", light: "the least heavy thing", flame: "a small sun on a string", night: "the lantern's patient stage",
+        wick: "where the fire is born", lantern: "a paper choir of light", firefly: "a wandering lantern mote", dusk: "when lanterns wake",
+        ember: "a fire remembering", ray: "light's straightest path", spark: "the beginning of everything"
+      }
+    }
+  };
+  var CURR = "autumn";
+  var words = [];        // layout objects
+  var planted = [];      // saplings
+  var hovered = null;
+
+  /* ----- build word objects ----- */
+  function buildPoem() {
+    var poem = POEMS[CURR];
+    var list = Object.keys(poem.words).map(function (w) { return { w: w, f: poem.words[w] }; });
+    // scale for layout: larger weight words get bigger fonts up to ~96px
+    var maxF = Math.max.apply(null, list.map(function (x) { return x.f; }));
+    var arr = [];
+    list.forEach(function (o) {
+      var size = 16 + (o.f / maxF) * 64;                       // 16..80px
+      // relaxed, collision-avoidant initial placement
+      var placed = 0, x = 0, y = 0, r = size * 0.42, ok = false;
+      while (!ok && placed < 60) {
+        placed++;
+        x = W * (0.1 + Math.random() * 0.8);
+        y = H * (0.16 + Math.random() * 0.68);
+        ok = true;
+        for (var k = 0; k < arr.length; k++) {
+          var d2 = (arr[k].x - x) * (arr[k].x - x) + (arr[k].y - y) * (arr[k].y - y);
+          var rr = r + arr[k].r;
+          if (d2 < rr * rr * 1.4) { ok = false; break; }
+        }
+      }
+      arr.push({
+        w: o.w, f: o.f, size: size, r: size * 0.44,
+        x: x, y: y, bx: x, by: y,            // base anchor
+        phase: Math.random() * 6.28, speed: 0.6 + Math.random() * 0.5,
+        orbitR: 120 + Math.random() * 280, orbitSpeed: 0.12 + Math.random() * 0.12,
+        glow: 0, scale: 1, planted: false
+      });
+    });
+    // deterministic-ish placement fallback: if collision loop failed, nudge
+    words = arr;
+  }
+
+  /* ----- layout engine ----- */
+  var flow = function (w, t) { return { x: Math.cos(w.phase + t * 0.01) * 1.6, y: Math.sin(w.phase * 1.3 + t * 0.013) * 1.6 }; };
+
+  function update(dt) {
+    var t = performance.now() / 1000;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      w.phase += w.speed * dt * 0.001;
+      var f = flow(w, t * 100);
+      w.x += f.x; w.y += f.y;
+      // keep within margins
+      if (w.x < 30 + w.size * 0.4) w.x = 30 + w.size * 0.4;
+      if (w.x > W - 30 - w.size * 0.4) w.x = W - 30 - w.size * 0.4;
+      if (w.y < 100 + w.size * 0.4) w.y = 100 + w.size * 0.4;
+      if (w.y > H - 40 - w.size * 0.4) w.y = H - 40 - w.size * 0.4;
+      if (w.glow > 0) w.glow = Math.max(0, w.glow - 0.03);
+      w.scale += ((hovered === w ? 1.18 : 1) - w.scale) * 0.08;
+    }
+  }
+
+  /* ----- hit testing ----- */
+  cvs.addEventListener("pointermove", function (e) {
+    var x = e.clientX, y = e.clientY;
+    hovered = null;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      var ww = w.size * 0.62 * w.scale, hh = w.size * 0.62 * w.scale;
+      if (Math.abs(x - w.x) < ww && Math.abs(y - w.y) < hh) { hovered = w; break; }
+    }
+    updateDef();
+  });
+
+  cvs.addEventListener("pointerdown", function (e) {
+    var x = e.clientX, y = e.clientY;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (Math.abs(x - w.x) < w.size * 0.7 && Math.abs(y - w.y) < w.size * 0.7) {
+        if (!w.planted) { w.planted = true; planted.push({ x: w.x + w.size * 0.5, y: w.y + w.size * 0.5, born: performance.now() }); }
+        return;
+      }
+    }
+  });
+
+  function updateDef() {
+    var el = document.getElementById("def");
+    if (hovered) {
+      var d = POEMS[CURR].defs[hovered.w];
+      el.innerHTML = '<span class="nk">' + POEMS[CURR].title + ' — ' + hovered.w + '</span><p>"' + d + '"</p><span class="learn">click to plant a sapling here</span>';
+    } else {
+      el.innerHTML = '<span class="nk">hover a word</span><p class="learn">poem · hover to read, click to plant</p>';
+    }
+  }
+
+  /* ----- tabs ----- */
+  function buildTabs() {
+    var tabsEl = document.getElementById("tabs");
+    tabsEl.innerHTML = "";
+    Object.keys(POEMS).forEach(function (k) {
+      var b = document.createElement("button");
+      b.className = "tab" + (k === CURR ? " on" : "");
+      b.textContent = POEMS[k].title;
+      b.addEventListener("click", function () {
+        CURR = k;
+        hovered = null; planted = [];
+        buildPoem();
+        buildTabs();
+        updateDef();
+      });
+      tabsEl.appendChild(b);
+    });
+  }
+
+  /* ----- draw ----- */
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    // faint ambient leaves pattern
+    ctx.fillStyle = "rgba(223,177,92,0.04)";
+    for (var i = 0; i < 40; i++) {
+      var lx = (i * 137.5) % W, ly = (i * 89.3) % H;
+      ctx.beginPath(); ctx.arc(lx, ly, 1.5, 0, 6.283);
+      ctx.fill();
+    }
+    // words
+    for (var k = 0; k < words.length; k++) {
+      var w = words[k];
+      var fs = w.size * w.scale;
+      ctx.save();
+      ctx.font = "400 " + Math.round(fs) + "px Georgia, 'Times New Roman', serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      if (w.glow > 0.04) { ctx.shadowColor = "rgba(255,122,69," + w.glow + ")"; ctx.shadowBlur = 22 * w.glow; }
+      ctx.fillStyle = hovered === w ? "#ffd9a0" : (w.planted ? "#d8c48a" : "rgba(245,238,219," + (0.62 + w.f * 0.05) + ")");
+      if (hovered === w) { ctx.shadowColor = "rgba(255,122,69,0.9)"; ctx.shadowBlur = 30; }
+      ctx.fillText(w.w, w.x, w.y);
+      ctx.restore();
+    }
+    // saplings
+    var now = performance.now();
+    for (var s = 0; s < planted.length; s++) {
+      var pl = planted[s];
+      var age = Math.min(1, (now - pl.born) / 500);
+      ctx.save();
+      ctx.globalAlpha = age;
+      ctx.translate(pl.x, pl.y);
+      ctx.strokeStyle = "#6a8f5a"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -13); ctx.stroke();
+      ctx.fillStyle = "#dfb15c";
+      ctx.beginPath(); ctx.arc(0, -15, 5, 0, 6.283); ctx.fill();
+      ctx.restore();
+    }
+    // word count
+    document.getElementById("count").innerHTML = POEMS[CURR].title + " · <b>" + words.length + "</b> words · <b>" + planted.length + "</b> saplings";
+  }
+
+  function layoutPoem() { buildPoem(); }
+
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(40, now - last); last = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  resize();
+  window.addEventListener("resize", resize);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

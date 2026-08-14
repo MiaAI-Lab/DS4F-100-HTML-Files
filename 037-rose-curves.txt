@@ -1,0 +1,5 @@
+TITLE: Rose Curves — Polar Garden of Petals
+PROMPT: Build an interactive polar rose curve canvas on a blush pastel background where the pen slowly draws r = a·cos(k·θ) petal by petal with a glowing, fading tail, then fills the completed bloom with translucent color. Add a refined side panel with serif headings, a k slider supporting integer and float values, size and speed sliders, and preset buttons (Crystal, Rose, Clover, Dahlia, Lotus) that replant the garden with new pen and fill colors. Click the canvas to pause, click to resume at that angle.
+DESCRIPTION: A dreamy, atelier-quality generative studio that turns a single trigonometric function into a living bouquet. The slow-drawn pen with its light tail reads like choreography, and the blush paper with rose/gold/sage accents keeps it feminine and precise rather than decorative noise. For pattern lovers, math poets, and anyone who wants to watch petals write themselves.
+TECHNIQUES: polar-to-cartesian mapping, tail-fade history, area-fill with complex path winding, easing slow-draw
+INTERACTION: adjust k live (curve restarts), size and speed sliders, preset bank, click to pause / resume at angle

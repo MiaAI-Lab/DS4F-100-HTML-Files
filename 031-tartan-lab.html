@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>031 · Tartan Lab — Clan Generator</title>
+<style>
+  :root{
+    --ink:#3a2f26; --muted:#7d6f5d; --line:rgba(58,47,38,0.18);
+    --paper:#f6efe2; --paper2:#efe3cc;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --serif: Georgia, "Times New Roman", serif;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    background:
+      radial-gradient(130% 90% at 18% -10%, #fbf6ea 0%, #f3e9d6 48%, #e9dcbf 100%);
+    color:var(--ink); font-family:var(--serif); overflow:hidden;
+  }
+  /* faint wool grain over everything */
+  body::after{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:9;
+    background-image:
+      repeating-linear-gradient(180deg, rgba(93,72,42,0.035) 0 1px, transparent 1px 3px);
+    mix-blend-mode:multiply;
+  }
+  .shell{ position:fixed; inset:0; display:grid; grid-template-columns:minmax(0,1fr) 370px; gap:0; }
+  @media (max-width:860px){
+    .shell{ grid-template-columns:1fr; grid-template-rows:46% 1fr; }
+    .panel{ border-left:0 !important; border-top:2px solid var(--line); }
+  }
+
+  /* ------------ STAGE ------------ */
+  .stage{ position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+  .stage::before{
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:
+      radial-gradient(70% 50% at 50% 34%, rgba(255,252,242,0.65), transparent 72%),
+      radial-gradient(90% 70% at 50% 120%, rgba(122,96,60,0.28), transparent 70%);
+  }
+  .coat-wrap{ position:relative; width:min(62vw, 430px); height:min(84vh, 620px); }
+  /* garment silhouette — a blazer in front view */
+  .coat{
+    position:absolute; inset:0;
+    clip-path: polygon(2% 15%, 30% 3%, 40% 5%, 50% 1%, 60% 5%, 70% 3%, 98% 15%, 97% 33%, 74% 36%, 78% 100%, 22% 100%, 26% 36%, 3% 33%);
+    background:#dccdb4;
+    box-shadow: inset 0 0 70px 18px rgba(58,42,22,0.6), inset 0 0 10px 2px rgba(255,252,240,0.25);
+  }
+  .coat::after{ content:""; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(180deg, rgba(255,252,240,0.12) 0%, transparent 45%, rgba(30,20,8,0.35) 100%);
+  }
+  .layer{ position:absolute; inset:0; pointer-events:none;
+    background-size:calc(100% + 0px) 100%; }
+  .layer.l{ mix-blend-mode:multiply; }
+  .layer.w{ mix-blend-mode:multiply; }
+  .layer.o{ mix-blend-mode:multiply; }
+  .shine{ position:absolute; inset:0; pointer-events:none; mix-blend-mode:screen; opacity:0.9;
+    background:linear-gradient(115deg, transparent 42%, rgba(255,250,240,0.5) 50%, transparent 58%);
+    background-size:280% 280%; background-position:0% 0%;
+    animation:idleShine 9s ease-in-out infinite; }
+  @keyframes idleShine{ 0%,100%{background-position:170% 0%} 50%{background-position:-170% 0%} }
+  .coat.shimmering .shine{ animation:moire 1.1s ease-out; }
+  @keyframes moire{ 0%{background-position:200% 0%; opacity:1} 100%{background-position:-200% 0%; opacity:.55} }
+
+  .clan-label{ position:absolute; left:50%; bottom:5%; transform:translateX(-50%);
+    font-size:clamp(13px,1.6vw,18px); letter-spacing:8px; color:var(--ink);
+    text-transform:uppercase; white-space:nowrap; opacity:.8; }
+  .clan-label small{ letter-spacing:2px; color:var(--muted); margin-left:6px; font-style:normal; }
+
+  /* ------------ PANEL ------------ */
+  .panel{ background:var(--paper); border-left:2px solid var(--line);
+    padding:26px 24px 30px; overflow-y:auto; overflow-x:hidden; }
+  .eyebrow{ font-family:var(--mono); font-size:10px; letter-spacing:3px; color:var(--muted);
+    text-transform:uppercase; }
+  h1{ font-size:clamp(28px,3.2vw,42px); line-height:1.04; margin:6px 0 0; font-weight:500; }
+  h1 em{ font-style:italic; }
+
+  .group{ margin-top:22px; }
+  .ghead{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px; }
+  .ghead label{ font-family:var(--mono); font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--ink); }
+  .ghead .val{ font-family:var(--mono); font-size:11px; color:var(--muted); letter-spacing:1px; }
+
+  input[type=range]{ width:100%; height:26px; background:transparent; -webkit-appearance:none; appearance:none; }
+  input[type=range]::-webkit-slider-runnable-track{ height:4px; border-radius:2px; background:rgba(58,47,38,0.22); }
+  input[type=range]::-webkit-slider-thumb{ -webkit-appearance:none; appearance:none; margin-top:-7px;
+    width:18px; height:18px; border-radius:50%; background:#fff; border:3px solid var(--ink);
+    box-shadow:0 1px 4px rgba(0,0,0,0.45); cursor:pointer; transition:transform .15s; }
+  input[type=range]::-webkit-slider-thumb:hover{ transform:scale(1.12); }
+  input[type=range]::-moz-range-track{ height:4px; border-radius:2px; background:rgba(58,47,38,0.22); }
+  input[type=range]::-moz-range-thumb{ width:14px; height:14px; border:none; border-radius:50%;
+    background:#fff; border:3px solid var(--ink); cursor:pointer; transition:transform .15s; }
+
+  .swatches{ display:flex; gap:16px; margin-top:8px; }
+  .swatch{ position:relative; }
+  .swatch input[type=color]{ width:56px; height:56px; border:none; padding:0; background:none; cursor:pointer; }
+  .swatch input[type=color]::-webkit-color-swatch-wrapper{ padding:0; }
+  .swatch input[type=color]::-webkit-color-swatch{ border:2px solid var(--ink); border-radius:50%;
+    box-shadow:0 2px 8px rgba(0,0,0,0.25); }
+  .swatch input[type=color]::-moz-color-swatch{ border:2px solid var(--ink); border-radius:50%; }
+  .swatch .cap{ position:absolute; bottom:-16px; left:0; width:100%; text-align:center;
+    font-family:var(--mono); font-size:9px; letter-spacing:1.5px; color:var(--muted); }
+
+  .weave-btn{ width:100%; margin-top:28px; padding:16px 0; border:2px solid var(--ink);
+    background:var(--paper); color:var(--ink); font-family:var(--mono); font-size:13px;
+    letter-spacing:5px; text-transform:uppercase; cursor:pointer; position:relative; overflow:hidden;
+    transition:transform .18s ease, box-shadow .18s ease, background .18s ease; }
+  .weave-btn:hover{ transform:translateY(-2px); box-shadow:0 18px 30px -16px rgba(58,47,38,0.7); background:#fbf5e9; }
+  .weave-btn:active{ transform:translateY(0); }
+  .weave-btn::after{ content:""; position:absolute; inset:0; opacity:0; pointer-events:none;
+    background:radial-gradient(130% 240% at 50% 110%, currentColor, transparent 60%); }
+  .weave-btn.pop::after{ animation:pop .55s ease-out; }
+  @keyframes pop{ 0%{opacity:.7} 100%{opacity:0} }
+
+  .presets{ margin-top:26px; }
+  .presets .eyebrow{ margin-bottom:8px; }
+  .prow{ display:flex; align-items:center; gap:12px; padding:8px 6px; border-radius:10px; cursor:pointer;
+    user-select:none; transition:background .18s, transform .18s; }
+  .prow:hover{ background:rgba(58,47,38,0.08); }
+  .prow:active{ transform:scale(0.98); }
+  .pcheck{ flex:0 0 40px; height:34px; border:2px solid var(--ink); border-radius:4px; overflow:hidden; }
+  .pcheck div{ width:100%; height:100%; }
+  .pname{ font-size:17px; font-style:italic; }
+  .pw{ flex:1; text-align:right; font-family:var(--mono); font-size:10px; color:var(--muted);
+    letter-spacing:1px; text-transform:none; }
+  .export-btn{ margin-top:14px; width:100%; padding:12px 0; border:1px solid rgba(58,47,38,0.45);
+    background:transparent; color:var(--muted); font-family:var(--mono); font-size:10px;
+    letter-spacing:3px; text-transform:uppercase; cursor:pointer; transition:border-color .18s, color .18s; }
+  .export-btn:hover{ border-color:var(--ink); color:var(--ink); }
+</style>
+</head>
+<body>
+<div class="shell">
+  <section class="stage" id="stage">
+    <div class="coat-wrap" id="coatWrap">
+      <div id="coat" class="coat">
+        <div class="layer l"></div>
+        <div class="layer w"></div>
+        <div class="layer o"></div>
+        <div class="shine"></div>
+      </div>
+    </div>
+    <div class="clan-label" id="clanLabel">Anderson <small>· hand-woven</small></div>
+  </section>
+
+  <aside class="panel">
+    <div class="eyebrow">Weave Lab · Plate 031</div>
+    <h1>Clan <em>Generator</em></h1>
+
+    <div class="group">
+      <div class="ghead"><label>Thread weight</label><span class="val" id="weightVal">8</span></div>
+      <input type="range" id="weight" min="2" max="20" value="8">
+    </div>
+    <div class="group">
+      <div class="ghead"><label>Overcheck</label><span class="val" id="overVal">60%</span></div>
+      <input type="range" id="overcheck" min="0" max="100" value="60">
+    </div>
+    <div class="group">
+      <div class="ghead"><label>Loom scale</label><span class="val" id="scaleVal">100%</span></div>
+      <input type="range" id="scale" min="50" max="200" value="100">
+    </div>
+
+    <div class="group">
+      <div class="ghead"><label>Dye lots</label></div>
+      <div class="swatches">
+        <div class="swatch"><input type="color" id="warpColor" value="#a4602f"><span class="cap">WARP</span></div>
+        <div class="swatch"><input type="color" id="weftColor" value="#4a5d3a"><span class="cap">WEFT</span></div>
+        <div class="swatch"><input type="color" id="overColor" value="#e7dcc5"><span class="cap">OVER</span></div>
+      </div>
+    </div>
+
+    <button class="weave-btn" id="weaveBtn">Weave</button>
+    <button class="export-btn" id="exportBtn">Export tile · PNG</button>
+
+    <div class="presets">
+      <div class="eyebrow">Clan presets</div>
+      <div class="prow" data-clan="anderson"><div class="pcheck" id="pcA"></div><span class="pname">Anderson</span><span class="pw">rust · navy · gold</span></div>
+      <div class="prow" data-clan="mackay"><div class="pcheck" id="pcB"></div><span class="pname">MacKay-bot</span><span class="pw">moss · cream · rust</span></div>
+      <div class="prow" data-clan="zuri"><div class="pcheck" id="pcC"></div><span class="pname">Zuri plaid</span><span class="pw">oat · ink · cream</span></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- element refs ---------- */
+var coat=document.getElementById('coat');
+var layerEls=[coat.querySelector('.l'),coat.querySelector('.w'),coat.querySelector('.o')];
+var clanLabel=document.getElementById('clanLabel');
+var elWeight=document.getElementById('weight'), elOver=document.getElementById('overcheck'), elScale=document.getElementById('scale');
+var elWarp=document.getElementById('warpColor'), elWeft=document.getElementById('weftColor'), elOverCol=document.getElementById('overColor');
+var weightVal=document.getElementById('weightVal'), overVal=document.getElementById('overVal'), scaleVal=document.getElementById('scaleVal');
+var weaveBtn=document.getElementById('weaveBtn'), exportBtn=document.getElementById('exportBtn');
+
+/* ---------- pattern state ---------- */
+var state={warp:'#a4602f',weft:'#4a5d3a',over:'#e7dcc5',weight:8,overcheck:60,scale:100,clan:'Anderson'};
+
+function shade(hex,p){ /* p in -1..1 ; negative darkens, positive lightens */
+  var r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+  if(p<0){ r=Math.round(r*(1+p)); g=Math.round(g*(1+p)); b=Math.round(b*(1+p)); }
+  else{ r=Math.round(r+(255-r)*p); g=Math.round(g+(255-g)*p); b=Math.round(b+(255-b)*p); }
+  var c2=function(v){ v=Math.max(0,Math.min(255,v)); return ('0'+v.toString(16)).slice(-2); };
+  return '#'+c2(r)+c2(g)+c2(b);
+}
+
+/* array of {deg, d, stops:[[frac,color],...]} descriptors */
+function layers(){
+  var w=Math.max(2, state.weight*state.scale/100), L=[];
+  L.push({deg:'90deg',d:w*2, stops:[[0,state.warp],[0.5,shade(state.warp,-0.5)]]});
+  L.push({deg:'90deg',d:w*2, stops:[[0.25,shade(state.warp,-0.22)],[0.75,shade(state.warp,-0.66)]]});
+  L.push({deg:'0deg',d:w*2, stops:[[0,state.weft],[0.5,shade(state.weft,-0.5)]]});
+  L.push({deg:'0deg',d:w*2, stops:[[0.25,shade(state.weft,-0.22)],[0.75,shade(state.weft,-0.66)]]});
+  if(state.overcheck>6){
+    var oc=state.overcheck/100, d=w*3*oc+2;
+    L.push({deg:'45deg',d:d*2, stops:[[0,state.over],[0.14,shade(state.over,-0.66)],[0.5,state.over],[0.64,shade(state.over,-0.66)]]});
+    L.push({deg:'-45deg',d:d*2.8, stops:[[0,shade(state.over,-0.24)],[0.2,shade(state.over,-0.78)],[0.5,shade(state.over,-0.24)],[0.7,shade(state.over,-0.78)]]});
+  }
+  return L;
+}
+
+function csL(L){ return L.map(function(x){
+  var pts=x.stops.map(function(s){ return s.color+' '+Math.round(s.f*x.d)+'px'; });
+  pts.push(x.stops[0].color+' '+Math.round(x.d)+'px');
+  return 'repeating-linear-gradient('+x.deg+', '+pts.join(', ')+')';
+}).join(', '); }
+
+function applyPattern(){
+  var L=layers(), i;
+  for(i=0;i<layerEls.length;i++){ layerEls[i].style.backgroundImage=csL(L); }
+  return L;
+}
+
+/* ---------- canvas tile export (mirrors CSS math) ---------- */
+function exportTile(){
+  var L=layers();
+  var S=512, img=new ImageData(S,S), d=img.data, i=0;
+  function interp(f,st){
+    var n=st.length, s=f*(n-1), i=Math.min(n-2,Math.floor(s)), t=s-i, a=st[i], b=st[i+1];
+    return [ (a.r>>? ) ];
+  }
+  /* helper */
+  function rgb(hex){ return [parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)]; }
+  function interp(f,st){
+    var s=f*(st.length-1), i=Math.min(st.length-2,Math.floor(s)), t=s-i;
+    var c1=rgb(st[i].color), c2=rgb(st[i+1].color);
+    return [c1[0]+(c2[0]-c1[0])*t, c1[1]+(c2[1]-c1[1])*t, c1[2]+(c2[2]-c1[2])*t];
+  }
+  for(var y=0;y<S;y++){
+    for(var x=0;x<S;x++){
+      var r=255,g=255,b=255;
+      for(var k=0;k<L.length;k++){
+        var lk=L[k], f;
+        if(lk.deg==='90deg') f=(x%lk.d)/lk.d;
+        else if(lk.deg==='0deg') f=(y%lk.d)/lk.d;
+        else f=((x+y)%lk.d)/lk.d;
+        var cc=interp(f,lk.stops);
+        r=r*cc[0]/255; g=g*cc[1]/255; b=b*cc[2]/255;
+      }
+      d[i]=r; d[i+1]=g; d[i+2]=b; d[i+3]=255; i+=4;
+    }
+  }
+  var cv=document.createElement('canvas'); cv.width=cv.height=S;
+  cv.getContext('2d').putImageData(img,0,0);
+  var a=document.createElement('a'); a.download='tartan-'+state.clan.toLowerCase().replace(' ','-')+'.png';
+  a.href=cv.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ---------- weave re-roll ---------- */
+var woolPalettes=[ ['#a4602f','#4a5d3a','#e7dcc5'], ['#7a1f2b','#2c4a52','#c9a86a'], ['#8b5e3c','#6b3fa0','#d8c99b'], ['#b3342a','#314e2d','#efe2c8'], ['#1f3b57','#7c4a1f','#c8c2ae'], ['#5c2e91','#35635b','#efd9a7'] ];
+
+function pickPalette(){
+  var p=woolPalettes[Math.floor(Math.random()*woolPalettes.length)];
+  state.warp=p[0]; state.weft=p[1]; state.over=p[2];
+  elWarp.value=p[0]; elWeft.value=p[1]; elOverCol.value=p[2];
+}
+
+/* ---------- presets ---------- */
+var clans={
+  anderson:{warp:'#a4602f',weft:'#202a38',over:'#e7dcc5',weight:8,overcheck:65,scale:100,label:'Anderson'},
+  mackay:{warp:'#4a5d3a',weft:'#f3e7d8',over:'#a4602f',weight:10,overcheck:70,scale:100,label:'MacKay-bot'},
+  zuri:{warp:'#d9c9a3',weft:'#202a38',over:'#f6efe2',weight:6,overcheck:80,scale:100,label:'Zuri plaid'}
+};
+
+function applyClan(key){
+  var c=clans[key];
+  state.warp=c.warp; state.weft=c.weft; state.over=c.over;
+  state.weight=c.weight; state.overcheck=c.overcheck; state.scale=c.scale;
+  state.clan=c.label;
+  elWarp.value=c.warp; elWeft.value=c.weft; elOverCol.value=c.over;
+  elWeight.value=c.weight; elOver.value=c.overcheck; elScale.value=c.scale;
+  syncLabels();
+  clanLabel.innerHTML=c.label+' <small>· hand-woven</small>';
+  applyPattern();
+  pulse();
+}
+
+function syncLabels(){
+  weightVal.textContent=state.weight;
+  overVal.textContent=state.overcheck+'%';
+  scaleVal.textContent=state.scale+'%';
+}
+
+function pulse(){
+  coat.classList.remove('shimmering');
+  void coat.offsetWidth;
+  coat.classList.add('shimmering');
+}
+
+/* ---------- events ---------- */
+elWeight.addEventListener('input',function(){ state.weight=+elWeight.value; syncLabels(); applyPattern(); pulse(); });
+elOver.addEventListener('input',function(){ state.overcheck=+elOver.value; syncLabels(); applyPattern(); });
+elScale.addEventListener('input',function(){ state.scale=+elScale.value; syncLabels(); applyPattern(); pulse(); });
+elWarp.addEventListener('input',function(){ state.warp=elWarp.value; applyPattern(); });
+elWeft.addEventListener('input',function(){ state.weft=elWeft.value; applyPattern(); });
+elOverCol.addEventListener('input',function(){ state.over=elOverCol.value; applyPattern(); });
+
+weaveBtn.addEventListener('click',function(){ pickPalette(); applyPattern(); pulse(); weaveBtn.classList.remove('pop'); void weaveBtn.offsetWidth; weaveBtn.classList.add('pop'); });
+exportBtn.addEventListener('click',exportTile);
+
+document.querySelectorAll('.prow').forEach(function(row){
+  row.addEventListener('click',function(){ applyClan(row.getAttribute('data-clan')); });
+});
+
+/* ---------- init ---------- */
+function paintChecks(){
+  var map={pcA:clans.anderson,pcB:clans.mackay,pcC:clans.zuri};
+  Object.keys(map).forEach(function(id){
+    var el=document.getElementById(id), c=map[id];
+    el.innerHTML='<div style="background: repeating-linear-gradient(90deg, '+c.warp+' 0 4px, '+c.weft+' 4px 8px, '+c.over+' 8px 12px)"></div>';
+  });
+}
+paintChecks();
+applyClan('anderson');
+
+})();
+</script>
+</body>
+</html>

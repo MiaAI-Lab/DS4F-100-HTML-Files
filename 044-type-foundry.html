@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Type Foundry — Live Specimen</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    --wght: 500; --wdth: 100%; --slnt: 0deg; --lsp: 0.0em; --size: clamp(36px, 9vh, 96px); --ink: 0;
+    height: 100dvh; overflow: hidden; background: #f2ecdf; color: #23201b;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  /* paper grain */
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background: repeating-radial-gradient(circle at 20% 30%, transparent 0 2px, rgba(35,32,27,0.015) 2px 3px, transparent 3px 5px);
+    background-size: 8px 8px; opacity: .5; }
+  header { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: baseline; padding: 22px 26px; z-index: 5; }
+  header h1 { font-size: 13px; letter-spacing: .3em; text-transform: uppercase; font-weight: 700; }
+  header .sha { font-size: 12px; color: #6a624f; letter-spacing: .02em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  /* main stage */
+  .stage { position: fixed; inset: 70px 0 0 340px; z-index: 2; display: flex; align-items: center; justify-content: center; }
+  .specimen-wrap { position: relative; text-align: center; }
+  .specimen {
+    font-family: Helvetica, Arial, sans-serif; font-weight: var(--wght);
+    font-stretch: var(--wdth); font-style: oblique var(--slnt);
+    letter-spacing: var(--lsp); font-size: var(--size); line-height: 1;
+    color: #23201b;
+    -webkit-text-stroke: calc(var(--ink) * 0.4px) rgba(35,32,27,0.55);
+    text-shadow: calc(var(--ink) * 1.4px) calc(var(--ink) * 1.4px) 0 rgba(35,32,27,0.10);
+    transition: none;
+  }
+  /* baseline ruler shimmer */
+  .rule { position: absolute; left: -8%; right: -8%; bottom: -6px; height: 2px; background: #3854a3; opacity: 0; }
+  .specimen-wrap.show-rule .rule { opacity: 1; }
+  .rule::after { content: ""; position: absolute; top: -6px; left: 0; width: 40%; height: 14px;
+    background: linear-gradient(90deg, transparent, rgba(56,84,163,0.3), transparent);
+    animation: shimmer 2.4s linear infinite; }
+  @keyframes shimmer { 0% { transform: translateX(-20%); opacity: 0 } 15% { opacity: 1 } 100% { transform: translateX(320%); } }
+
+  /* annotations */
+  .anno { position: absolute; font-size: 10.5px; color: #d6402a; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+  .anno .dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: #d6402a; margin-right: 5px; vertical-align: 1px; }
+  .leader { position: absolute; height: 1px; background: #d6402a; opacity: .7; }
+
+  .grid-overlay { position: absolute; inset: -34px -40px; pointer-events: none; display: none; opacity: .6; }
+  .show-grid .grid-overlay { display: block; }
+  .grid-overlay { background-image:
+      repeating-linear-gradient(0deg, rgba(56,84,163,0.35) 0 1px, transparent 1px 1em);
+  }
+  .grid-overlay .xph { position: absolute; left: 0; right: 0; top: calc(1em * 0.2); border-top: 1px dashed rgba(214,64,42,0.5); color: #d6402a; font-size: 10px; padding-left: 4px; }
+  .grid-overlay .bl { position: absolute; left: 0; right: 0; top: 2px; border-top: 1.5px solid rgba(56,84,163,0.7); font-size: 10px; }
+
+  /* dials rail */
+  .rail { position: fixed; left: 0; top: 0; bottom: 0; width: 320px; background: #ede5d4; border-right: 1px solid rgba(35,32,27,0.12); padding: 92px 24px 24px; z-index: 3; overflow-y: auto; }
+  .rail h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .24em; color: #6a624f; margin: 18px 0 8px; }
+  .rail h2:first-child { margin-top: 0; }
+  .ctl { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 0 2px; font-size: 11px; color: #554c39; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .ctl b { color: #23201b; font-weight: 600; }
+  input[type=range] { width: 100%; height: 20px; background: transparent; -webkit-appearance: none; appearance: none; }
+  input[type=range]::-webkit-slider-runnable-progress { height: 3px; border-radius: 3px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #f2ecdf; border: 3px solid #d6402a; margin-top: -6.5px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #f2ecdf; border: 3px solid #d6402a; cursor: pointer; }
+  .btn { margin-top: 18px; width: 100%; padding: 12px; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; background: #23201b; color: #f2ecdf; border: none; border-radius: 999px; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(35,32,27,.3); }
+  .btn:active { transform: translateY(0) scale(.98); }
+  .btn.dice { background: #d6402a; }
+  .dis { font: 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #7a715c; margin-top: 12px; line-height: 1.8; }
+  .dis b { color: #d6402a; }
+
+  @media (max-width: 860px) {
+    .rail { width: 100%; height: auto; max-height: 46vh; padding: 66px 20px 14px; border-right: none; border-bottom: 1px solid rgba(35,32,27,0.12); }
+    .stage { inset: 46vh 0 58px 0; }
+    .dis { display: none; }
+    .anno { font-size: 9px; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Type Foundry</h1>
+    <span class="sha">specimen no. 044 — live</span>
+  </header>
+
+  <aside class="rail">
+    <h2>Weight</h2>
+    <div class="ctl"><b id="o0">100</b></div>
+    <input type="range" id="r0" min="100" max="900" step="50" value="500">
+    <h2>Width</h2>
+    <div class="ctl"><b id="o1">100%</b></div>
+    <input type="range" id="r1" min="50" max="160" step="1" value="100">
+    <h2>Slant</h2>
+    <div class="ctl"><b id="o2">0°</b></div>
+    <input type="range" id="r2" min="-20" max="20" step="1" value="0">
+    <h2>Letterspacing</h2>
+    <div class="ctl"><b id="o3">0em</b></div>
+    <input type="range" id="r3" min="-20" max="120" step="1" value="0">
+    <h2>Size</h2>
+    <div class="ctl"><b id="o4">9.0vh</b></div>
+    <input type="range" id="r4" min="30" max="150" step="1" value="100">
+    <h2>Ink texture</h2>
+    <div class="ctl"><b id="o5">0</b></div>
+    <input type="range" id="r5" min="0" max="10" step="1" value="0">
+    <button class="btn dice" id="dice">Dice combination</button>
+    <div class="dis" id="metrics">cap height — — <br>x-height — — <br>em box — — <br>tracking — —</div>
+  </aside>
+
+  <main class="stage">
+    <div class="specimen-wrap" id="swrap">
+      <div class="specimen" id="spec">Wander</div>
+      <div class="rule" id="rule"></div>
+      <div class="anno" id="annoCap"><span class="dot"></span>cap height</div>
+      <div class="leader" id="leadCap"></div>
+      <div class="anno" id="annoAsc"><span class="dot"></span>ascender</div>
+      <div class="leader" id="leadAsc"></div>
+      <div class="anno" id="annoBase"><span class="dot"></span>baseline</div>
+      <div class="leader" id="leadBase"></div>
+      <div class="grid-overlay" id="gridov">
+        <div class="bl"></div><div class="xph"></div>
+      </div>
+    </div>
+  </main>
+<script>
+(function () {
+  "use strict";
+  var spec = document.getElementById("spec");
+  var swrap = document.getElementById("swrap");
+  var rule = document.getElementById("rule");
+  var gridov = document.getElementById("gridov");
+  var inputs = [null, null, null, null, null, null];
+  var outs = ["o0", "o1", "o2", "o3", "o4", "o5"];
+  for (var z = 0; z < 6; z++) inputs[z] = document.getElementById("r" + z);
+
+  function syncOut(n, text) { document.getElementById(outs[n]).textContent = text; }
+
+  function updateSliders() {
+    var weights = inputs[0].value / 100;                 // 1..9
+    var wdth = inputs[1].value / 100;                    // 0.5..1.6
+    var slnt = inputs[2].value;                          // deg
+    var lsp = inputs[3].value / 100;                     // em
+    var sizePct = inputs[4].value / 100;                 // scale of base font
+    var ink = inputs[5].value;                           // 0..10
+    document.documentElement.style.setProperty("--wght", inputs[0].value);
+    document.documentElement.style.setProperty("--wdth", wdth + "%");
+    document.documentElement.style.setProperty("--slnt", slnt + "deg");
+    document.documentElement.style.setProperty("--lsp", lsp + "em");
+    document.documentElement.style.setProperty("--size", "clamp(30px, " + (9 * sizePct).toFixed(2) + "vh, 168px)");
+    document.documentElement.style.setProperty("--ink", ink);
+    // outputs
+    syncOut(0, inputs[0].value);
+    syncOut(1, Math.round(wdth * 100) + "%");
+    syncOut(2, slnt + "°");
+    syncOut(3, (lsp >= 0 ? (lsp).toFixed(2) : lsp.toFixed(2)) + "em");
+    syncOut(4, (9 * sizePct).toFixed(1) + "vh");
+    syncOut(5, Math.round(ink * 16) + "%");
+    // metrics readout (baseline ruler + grid)
+    swrap.classList.add("show-rule");
+    clearTimeout(swrap._t);
+    swrap._t = setTimeout(function () { swrap.classList.remove("show-rule"); }, 400);
+    var rect = spec.getBoundingClientRect();
+    document.querySelector(".dis").innerHTML =
+      "cap height — " + Math.round(rect.height * 0.72) + "px<br>x-height — " + Math.round(rect.height * 0.5) + "px<br>em box — " + Math.round(rect.width / 10) + "em<br>tracking — " + (lsp * 1000).toFixed(0) + " units";
+    positionAnnotations();
+  }
+
+  function positionAnnotations() {
+    var rect = spec.getBoundingClientRect();
+    var sx = rect.left, sy = rect.top, sw = rect.width, sh = rect.height;
+    // cap height line
+    place(annoCap, leadCap, sx - 16, sy + sh * 0.16, sx - 4, sy + sh * 0.16);
+    // ascender line above
+    place(annoAsc, leadAsc, sx + sw + 12, sy - sh * 0.06 - sh * 0.04, sx + sw, sy - sh * 0.04);
+    // baseline below
+    place(annoBase, leadBase, sx + sw * 0.4, sy + sh + 16, sx + sw * 0.28, sy + sh);
+  }
+
+  function place(el, lead, ax, ay, bx, by) {
+    if (!el || !lead) return;
+    el.style.left = ax + "px"; el.style.top = ay + "px";
+    var dx = bx - ax, dy = by - ay;
+    var len = Math.sqrt(dx * dx + dy * dy);
+    lead.style.left = ax + "px"; lead.style.top = (ay + 3) + "px";
+    lead.style.width = len + "px";
+    lead.style.transform = "rotate(" + (Math.atan2(dy, dx) * 180 / Math.PI) + "deg)";
+  }
+  var annoCap = document.getElementById("annoCap"), leadCap = document.getElementById("leadCap");
+  var annoAsc = document.getElementById("annoAsc"), leadAsc = document.getElementById("leadAsc");
+  var annoBase = document.getElementById("annoBase"), leadBase = document.getElementById("leadBase");
+  // click basline toggles grid overlay
+  annoBase.addEventListener("click", function () {
+    swrap.classList.toggle("show-grid");
+  });
+
+  var dice = document.getElementById("dice");
+  dice.addEventListener("click", function () {
+    var vals = [[300,500,700,900][Math.floor(Math.random() * 4)], 50 + Math.floor(Math.random() * 111), -18 + Math.floor(Math.random() * 37), -10 + Math.floor(Math.random() * 121), 40 + Math.floor(Math.random() * 81), Math.floor(Math.random() * 11)];
+    for (var i = 0; i < 6; i++) { inputs[i].value = vals[i]; }
+    updateSliders();
+    // celebratory shimmer
+    swrap.classList.add("show-rule");
+    clearTimeout(swrap._t);
+    swrap.style.transition = "transform .3s ease"; swrap.style.transform = "scale(1.02)";
+    setTimeout(function () { swrap.style.transform = "scale(1)"; }, 300);
+  });
+
+  for (var i = 0; i < 6; i++) {
+    inputs[i].addEventListener("input", updateSliders);
+  }
+  updateSliders();
+
+  window.addEventListener("resize", function () { positionAnnotations(); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>029 · Gradient Cards</title>
+<style>
+  :root { color-scheme: dark; }
+  @property --ang { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    background: #0f1117;
+    color: #e8ecf2;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100dvh;
+    justify-content: center;
+    padding: clamp(1.4rem, 4vh, 2.8rem) clamp(1rem, 3vw, 2.5rem);
+    transition: background 0.9s ease;
+  }
+  body.flooded { background: #141414; }
+  #flood {
+    position: fixed; inset: 0; z-index: 0; opacity: 0; pointer-events: none;
+    transition: opacity 0.9s ease;
+  }
+  body.flooding #flood { opacity: 1; }
+  header { text-align: center; margin-bottom: clamp(1.6rem, 5vh, 3rem); z-index: 1; }
+  h1 { font-size: clamp(1.8rem, 5vw, 3rem); font-weight: 300; letter-spacing: 0.04em; }
+  h1 em { font-style: normal; background-clip: text; -webkit-background-clip: text; color: transparent;
+    background-image: linear-gradient(100deg, #f59819, #e84a70 45%, #a78bfa); }
+  .sub { margin-top: 0.7rem; font-size: 0.72rem; letter-spacing: 0.38em; text-transform: uppercase; color: rgba(232,236,242,0.5); }
+  .sub::before { content: "("; } .sub::after { content: ")"; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(1rem, 2.4vw, 1.7rem);
+    width: min(1100px, 100%);
+    z-index: 1;
+    position: relative;
+  }
+  @media (max-width: 860px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 540px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    position: relative;
+    background:
+      radial-gradient(140% 160% at 20% 20%, rgba(255,255,255,0.06), transparent 60%),
+      conic-gradient(from var(--ang,0deg), var(--c1) 0deg, var(--c2) 90deg, var(--c3) 180deg, var(--c2) 270deg, var(--c1) 360deg);
+    border-radius: 20px;
+    padding: 2px;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    overflow: hidden;
+    animation: spinGrad 9s linear infinite;
+    transition: transform 0.3s cubic-bezier(0.22,1,0.36,1), box-shadow 0.3s ease;
+  }
+  @keyframes spinGrad { to { --ang: 360deg; } }
+  .card:hover { transform: translateY(-8px); box-shadow: 0 24px 50px -20px var(--c1); }
+
+  .card .inner {
+    position: relative; border-radius: 18px; background: #171a22;
+    padding: 1.6rem 1.4rem 1.4rem;
+    transition: background 0.5s ease;
+    overflow: hidden;
+  }
+  .card .inner::before {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(135deg, var(--c1), var(--c2) 50%, var(--c3));
+    opacity: 0; clip-path: inset(0 0 100% 0);
+    transition: clip-path 0.7s cubic-bezier(0.22,1,0.36,1), opacity 0.7s ease;
+  }
+  .card:hover .inner::before { opacity: 1; clip-path: inset(0 0 0 0); }
+  .card * { position: relative; }
+
+  .top { display: flex; justify-content: space-between; align-items: center; }
+  .icon { width: 44px; height: 44px; }
+  .cat { font-size: 0.62rem; letter-spacing: 0.28em; text-transform: uppercase; color: rgba(232,236,242,0.45); }
+
+  h2 { margin-top: 1.4rem; font-size: 1.28rem; font-weight: 600; letter-spacing: 0.02em; }
+  .card .inner p { margin-top: 0.55rem; font-size: 0.84rem; line-height: 1.6; color: rgba(232,236,242,0.62); }
+  .card:hover p { color: rgba(10,12,18,0.78); transition: color 0.5s ease; }
+  .card:hover h2 { color: #0b0d13; }
+
+  .foot-link { display: flex; align-items: center; gap: 0.55rem; margin-top: 1.25rem; font-size: 0.8rem; letter-spacing: 0.12em; color: rgba(232,236,242,0.8); }
+  .arrow { transition: transform 0.35s ease; }
+  .card:hover .arrow { transform: translateX(8px); }
+
+  /* icons as CSS shapes */
+  .icon.sunset { background: linear-gradient(180deg, #ffd9a3 0 45%, #ff6b3d 45% 55%, #c22a4d 55% 100%); border-radius: 50% 50% 6px 6px; }
+  .icon.wave { background: linear-gradient(180deg, #27e3ff 0 30%, transparent 30%); }
+  .icon.wave::after { content: ""; position: absolute; inset: 12px 0 0 0; border-radius: 50%; background: linear-gradient(180deg, #0069ff, #00c2ff); }
+  .icon.orch { background: radial-gradient(circle at 50% 65%, #ff8bd6, transparent 60%); border: 2px solid rgba(255,255,255,0.5); border-radius: 50%; }
+  .icon.orch::after { content: ""; position: absolute; left: 50%; top: 62%; width: 10px; height: 10px; transform: translate(-50%,-50%); background: #fff; border-radius: 50%; box-shadow: 0 0 12px #ff9bd6; }
+  .icon.bolt { background: linear-gradient(135deg, #a8e063, #3cb043);
+    clip-path: polygon(62% 0, 20% 55%, 52% 55%, 40% 100%, 88% 42%, 55% 42%); }
+  .icon.orbit { border: 3px solid #20d0d8; border-radius: 50%; }
+  .icon.orbit::after { content: ""; position: absolute; top: 0; left: 50%; width: 8px; height: 8px; border-radius: 50%; background: #dfff; box-shadow: 0 0 10px #20d0d8; animation: orbitSpin 4s linear infinite; transform-origin: 50% 22px; }
+  @keyframes orbitSpin { from { transform: rotate(0) translateX(19px);} to { transform: rotate(360deg) translateX(19px);} }
+  .icon.crown { background: linear-gradient(135deg, #e8c56a, #9a7b2f); clip-path: polygon(0 100%, 0 40%, 20% 70%, 38% 0, 50% 55%, 62% 0, 80% 70%, 100% 40%, 100% 100%); }
+
+  .phase-tag { position: fixed; right: clamp(1rem,2vw,1.8rem); top: clamp(1rem,2vh,1.4rem); z-index: 2;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.6rem; letter-spacing: 0.26em; color: rgba(232,236,242,0.5); }
+</style>
+</head>
+<body>
+<header>
+  <h1>GRADIENT <em>CARDS</em></h1>
+  <p class="sub">six moods, one material — click any card to flood the room</p>
+</header>
+<div class="phase-tag" id="phase">phase · idle</div>
+<div id="flood"></div>
+
+<div class="grid" id="grid"></div>
+<script>
+(() => {
+  const data = [
+    { name: 'EMBER', text: 'sunset ember', blurb: 'the last hour of daylight, compressed into a border.', c1: '#f59819', c2: '#e84a70', c3: '#7a2c5c', icon: 'sunset' },
+    { name: 'ABYSS', text: 'ocean depth', blurb: 'a slow current of blue — quiet pressure, endless.', c1: '#00c2ff', c2: '#2e6fff', c3: '#0b2c66', icon: 'wave' },
+    { name: 'ORCHID', text: 'orchid bloom', blurb: 'petal pink against steel, a little tenderness.', c1: '#ff7bd1', c2: '#a855f7', c3: '#4c1d95', icon: 'orch' },
+    { name: 'LIME', text: 'lime storm', blurb: 'acid green thunder — the electric side of nature.', c1: '#b8f15e', c2: '#56d94a', c3: '#1e7d2f', icon: 'bolt' },
+    { name: 'AURORA', text: 'aurora gate', blurb: 'polar ribbons folded into a card you can hold.', c1: '#20e0d0', c2: '#8fa3ff', c3: '#3346b0', icon: 'orbit' },
+    { name: 'NOIR', text: 'noir gold', blurb: 'new money, old gold — a dark luxe statement.', c1: '#f2d280', c2: '#b98a2f', c3: '#3a2a12', icon: 'crown' }
+  ];
+
+  const grid = document.getElementById('grid');
+  const flood = document.getElementById('flood');
+  const phase = document.getElementById('phase');
+
+  data.forEach(d => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.style.setProperty('--c1', d.c1);
+    card.style.setProperty('--c2', d.c2);
+    card.style.setProperty('--c3', d.c3);
+    card.innerHTML =
+      '<div class="inner">' +
+        '<div class="top"><span class="icon ' + d.icon + '"></span><span class="cat">' + d.text + '</span></div>' +
+        '<h2>' + d.name + '</h2>' +
+        '<p>' + d.blurb + '</p>' +
+        '<div class="foot-link">explore <span class="arrow">→</span></div>' +
+      '</div>';
+    card.addEventListener('click', () => {
+      flood.style.background = 'linear-gradient(135deg, ' + d.c1 + ', ' + d.c2 + ' 50%, ' + d.c3 + ')';
+      flood.style.opacity = '1';
+      document.body.classList.add('flooding');
+      phase.textContent = 'phase · ' + d.name.toLowerCase();
+      setTimeout(() => {
+        document.body.classList.remove('flooding');
+        flood.style.opacity = '0';
+        phase.textContent = 'phase · idle';
+      }, 1100);
+    });
+    grid.appendChild(card);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>088 — Balloon Pop</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#cfe8ff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  canvas#c{position:fixed;inset:0;display:block}
+  body.mode-pin canvas#c{cursor:none}
+  .hud{position:fixed;left:20px;top:16px;z-index:5;pointer-events:none}
+  .hud h1{font-size:26px;font-weight:800;letter-spacing:.02em;color:#4a6caa;line-height:1}
+  .hud p{font-size:11px;font-weight:600;letter-spacing:.18em;color:rgba(74,108,170,.65);margin-top:6px;text-transform:uppercase}
+  .bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;display:flex;gap:10px;align-items:center;padding:12px 18px;border-radius:999px;background:rgba(255,255,255,.6);border:1px solid rgba(74,108,170,.18);backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(94,132,190,.18);flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 32px)}
+  .bar button{font:inherit;font-size:14px;font-weight:700;letter-spacing:.06em;color:#4a6caa;background:#fff;border:0;border-radius:999px;padding:10px 22px;cursor:pointer;box-shadow:0 4px 0 rgba(148,180,224,.5);transition:transform .18s cubic-bezier(.2,1.8,.4,1),box-shadow .18s,background .18s}
+  .bar button:hover{transform:translateY(-2px) scale(1.04);box-shadow:0 7px 0 rgba(148,180,224,.5)}
+  .bar button:active{transform:translateY(1px);box-shadow:0 2px 0 rgba(148,180,224,.5)}
+  .bar button:focus-visible{outline:none;box-shadow:0 0 0 4px rgba(255,158,177,.6)}
+  .bar button.on{background:#ff9db1;color:#fff;box-shadow:0 4px 0 #e07a90}
+  .bar .lb{font-size:11px;font-weight:700;letter-spacing:.12em;color:rgba(74,108,170,.7)}
+  .bar input[type=range]{width:110px;accent-color:#ff9db1;cursor:pointer}
+  .bar .rl{font-size:12px;font-weight:700;color:#4a6caa;min-width:26px;text-align:right}
+  .hint{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:5;font-size:11px;font-weight:600;letter-spacing:.14em;color:rgba(74,108,170,.6);text-align:center;pointer-events:none;text-transform:uppercase;white-space:nowrap}
+  @media(max-width:560px){.bar{gap:8px;padding:10px 12px;border-radius:24px}.bar button{padding:9px 16px;font-size:13px}.hud h1{font-size:20px}}
+  noscript{position:fixed;inset:auto 0 60px 0;text-align:center;color:#4a6caa;font-weight:600}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud"><h1>Balloon Pop</h1><p>088 · inflate · pin · pop</p></div>
+<div class="hint" id="hint">hold to inflate &amp; release to float · pin to pop</div>
+<div class="bar" role="toolbar" aria-label="tools">
+  <button id="tInflate" class="on">🎈 INFLATE</button>
+  <button id="tPin">📌 PIN</button>
+  <span class="lb">GRAVITY</span><input id="grav" type="range" min="0" max="100" value="40"><span class="rl" id="gravv">40</span>
+  <button id="clear">CLEAR</button>
+</div>
+<noscript>Enable JavaScript to fill the sky.</noscript>
+<script>
+"use strict";
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';cx.setTransform(DPR,0,0,DPR,0,0);}
+addEventListener('resize',resize);
+
+const PALETTE=[ ['#ff9db1','#ff6d8d'],['#9ec9ff','#6aa6f5'],['#a5e8c2','#6fd194'],['#ffe08a','#ffc53d'],['#cbb7ff','#a78bfa'],['#ffc09e','#ff9c66'] ];
+const balloons=[];const confetti=[];
+let tool=0; // 0 inflate,1 pin
+let grav=40;
+let mouse={x:0,y:0,down:false};
+
+/* ------- audio ------- */
+let AC=null,acReady=false;
+function ac(){
+  if(AC)return;
+  try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){AC=null;}
+}
+function popSound(size){
+  if(!AC)return;
+  try{
+    const t=AC.currentTime;
+    const dur=0.09+size*0.004;
+    /* noise burst */
+    const buf=AC.createBuffer(1,AC.sampleRate*dur,AC.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++){d[i]=(Math.random()*2-1)*(1-i/d.length);}
+    const src=AC.createBufferSource();src.buffer=buf;
+    const bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=2600-size*40;bp.Q.value=1.1;
+    const gN=AC.createGain();gN.gain.setValueAtTime(1.0,t);gN.gain.exponentialRampToValueAtTime(0.001,t+dur);
+    src.connect(bp);bp.connect(gN);gN.connect(AC.destination);src.start(t);
+    /* low thump */
+    const o=AC.createOscillator();o.type='square';
+    o.frequency.setValueAtTime(160-size,t);o.frequency.exponentialRampToValueAtTime(60-size,t+0.09);
+    const gO=AC.createGain();gO.gain.setValueAtTime(0.5,t);gO.gain.exponentialRampToValueAtTime(0.001,t+0.1);
+    o.connect(gO);gO.connect(AC.destination);o.start(t);o.stop(t+0.11);
+  }catch(e){}
+}
+function inflateTick(progress){
+  if(!AC||!acReady)return;
+  if(performance.now()<inflateLast+110)return;inflateLast=performance.now();
+  try{
+    const t=AC.currentTime;
+    const o=AC.createOscillator();o.type='sine';
+    o.frequency.value=340+progress*220;
+    const g=AC.createGain();g.gain.setValueAtTime(0.04,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.09);
+    o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+0.1);
+  }catch(e){}
+}
+let inflateLast=0;
+
+let mouseStVx=0;
+/* ------- inflation / balloons ------- */
+let growing=null;let growStart=0;
+const GY=()=>H*0.86;
+function balloonR(){return Math.min(52,Math.max(30,Math.min(W,H)*0.042));}
+function newBalloon(x,y){
+  const c=PALETTE[(Math.random()*PALETTE.length)|0];
+  return {x,y,r:0,R:balloonR(),c1:c[0],c2:c[1],tx:0,ty:0,tied:false,phase:Math.random()*7,vx:(Math.random()*10)-5,vy:0,rot:(Math.random()-0.5)*0.06,released:false,swing:0};
+}
+function floatSpeed(){return -34+grav*0.6;} /* screen vy: negative floats up, positive sinks */
+cv.addEventListener('pointerdown',e=>{
+  ac();if(AC&&AC.state==='suspended')AC.resume();
+  acReady=true;
+  const x=e.clientX,y=e.clientY;
+  mouse.x=x;mouse.y=y;mouse.down=true;
+  /* does it hit a balloon? */
+  for(const b of balloons){
+    if(Math.hypot(b.x-x,b.y-y)<b.r*1.1){b.dragging=true;b.dx=x;b.dy=y;return;}
+  }
+  if(tool===0){
+    if(growing)return;
+    growing=newBalloon(x,y);growStart=performance.now();cv.setPointerCapture(e.pointerId);
+  }else{
+    /* pin: try pop nearest softly (none hit => nothing) */
+  }
+});
+cv.addEventListener('pointermove',e=>{
+  mouse.x=e.clientX;mouse.y=e.clientY;
+  mouseStVx=(e.movementX||0)*2;
+  for(const b of balloons){
+    if(b.dragging){const px=e.clientX-b.dx,py=e.clientY-b.dy;b.dx=e.clientX;b.dy=e.clientY;b.vx+=px*2.4;b.vy+=py*2.4;b.x+=px;b.y+=py;}
+  }
+  if(growing){growing.x=e.clientX;growing.y=e.clientY;}
+});
+cv.addEventListener('pointerup',e=>{
+  mouse.down=false;
+  for(const b of balloons)b.dragging=false;
+  if(growing){
+    const hold=(performance.now()-growStart)/1000;
+    const k=Math.min(1,hold/0.85);
+    growing.r=growing.R*(0.35+0.65*ease(k));
+    if(growing.r>growing.R*0.4){growing.tied=false;growing.released=true;growing.vy=floatSpeed();growing.vx+=mouseStVx;balloons.push(growing);}
+    else{growing.r=growing.R*0.35;balloons.push(growing);growing.released=true;growing.vy=floatSpeed();}
+    growing=null;
+  }
+});
+function ease(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;}
+function removeBalloon(b){const i=balloons.indexOf(b);if(i>=0)balloons.splice(i,1);}
+function popBalloon(b){
+  if(tool!==1)return;
+  const x=b.x,y=b.y,size=b.r/b.R+0.4;
+  popSound(size);
+  const colors=['#ff6d8d','#ffc53d','#6fd194','#6aa6f5','#a78bfa','#ff9c66','#fff1a8'];
+  for(let i=0;i<26;i++){
+    const a=Math.random()*Math.PI*2,sp=60+Math.random()*190;
+    confetti.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-70,rot:Math.random()*7,vr:(Math.random()-0.5)*14,color:colors[(Math.random()*colors.length)|0],w:3+Math.random()*5,h:5+Math.random()*7,life:1,ph:Math.random()*7});
+  }
+  removeBalloon(b);
+}
+function step(dt){
+  const t=performance.now()/1000;
+  if(growing){
+    const hold=(performance.now()-growStart)/1000;
+    const k=Math.min(1,hold/0.85);
+    growing.r=growing.R*(0.35+0.65*ease(k));
+    growing.swing=Math.sin(t*9)*0.05*(1-k);
+    inflateTick(k);
+  }
+  for(const b of balloons){
+    if(b===growing)continue;
+    if(b.dragging){b.x+= (mouse.x-b.x)*0.4*dt*60;b.y+=(mouse.y-b.y)*0.4*dt*60;}
+    if(b.released){
+      b.vy+= (floatSpeed()-b.vy)*0.3*dt;
+      b.vx+=Math.sin(t*0.5+b.phase)*6*dt;
+      b.x+=b.vx*dt;b.y+=b.vy*dt;
+      b.rot=Math.sin(t*1.3+b.phase)*0.05;
+    }
+  }
+  for(const f of confetti){
+    f.vy+=900*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;
+    f.vx*=0.985;f.rot+=f.vr*dt;
+    f.y+=Math.sin(t*10+f.ph)*20*dt; /* flutter */
+    f.life-=dt*0.5;
+  }
+  let w=0;for(let i=0;i<confetti.length;i++){if(confetti[i].life>0)confetti[w++]=confetti[i];}confetti.length=w;
+}
+/* ------- draw ------- */
+const clouds=[];
+for(let i=0;i<4;i++)clouds.push({x:Math.random(),y:0.08+Math.random()*0.2,s:0.5+Math.random()*0.8,v:0.008+Math.random()*0.012});
+function drawCloud(x,y,s){
+  cx.fillStyle='rgba(255,255,255,.85)';
+  cx.beginPath();
+  cx.arc(x,y,26*s,0,7);cx.arc(x+28*s,y+6*s,20*s,0,7);cx.arc(x-28*s,y+7*s,18*s,0,7);cx.arc(x+6*s,y-12*s,20*s,0,7);
+  cx.fill();
+}
+function draw(t){
+  const sky=cx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,'#cfe8ff');sky.addColorStop(0.65,'#ddf1ff');sky.addColorStop(1,'#eaf6ff');
+  cx.fillStyle=sky;cx.fillRect(0,0,W,H);
+  /* sun */
+  const sg=cx.createRadialGradient(W*0.86,H*0.14,4,W*0.86,H*0.14,90);
+  sg.addColorStop(0,'rgba(255,248,214,1)');sg.addColorStop(0.4,'rgba(255,240,180,.7)');sg.addColorStop(1,'rgba(255,240,180,0)');
+  cx.fillStyle=sg;cx.fillRect(W*0.86-100,H*0.14-100,200,200);
+  /* clouds */
+  for(const cd of clouds){cd.x+=cd.v*0.016;if(cd.x*W>W+120)cd.x=-0.2;drawCloud(cd.x*W,cd.y*H,cd.s);}
+  /* ground */
+  const gy=GY();
+  const gd=cx.createLinearGradient(0,gy,0,H);
+  gd.addColorStop(0,'#b9dc8f');gd.addColorStop(0.5,'#a9cd7f');gd.addColorStop(1,'#7fa95f');
+  cx.fillStyle=gd;cx.fillRect(0,gy,W,H-gy);
+  cx.strokeStyle='rgba(120,160,90,.35)';cx.lineWidth=2;
+  cx.beginPath();cx.moveTo(0,gy+3);cx.quadraticCurveTo(W*0.5,gy-3,W,gy+4);cx.stroke();
+  /* balloons */
+  if(growing)drawBalloon(growing,t);
+  for(const b of balloons)drawBalloon(b,t);
+  /* confetti */
+  for(const f of confetti){
+    cx.save();cx.translate(f.x,f.y);cx.rotate(f.rot);
+    cx.globalAlpha=Math.max(0,Math.min(1,f.life*1.4));
+    cx.fillStyle=f.color;cx.fillRect(-f.w/2,-f.h/2,f.w,f.h);
+    cx.restore();
+  }
+  cx.globalAlpha=1;
+  /* pin cursor */
+  if(tool===1){
+    const px=mouse.x,py=mouse.y;
+    cx.save();cx.translate(px,py);cx.rotate(-0.6);
+    cx.strokeStyle='#4a6caa';cx.lineWidth=2;
+    cx.beginPath();cx.moveTo(0,-8);cx.lineTo(0,8);cx.stroke();
+    cx.fillStyle='#ff6d8d';cx.beginPath();cx.arc(0,0,5,0,7);cx.fill();
+    cx.fillStyle='rgba(255,255,255,.85)';cx.beginPath();cx.arc(-1,-1,2,0,7);cx.fill();
+    cx.restore();
+  }
+}
+function drawBalloon(b,t){
+  const bob=b.released?Math.sin(t*1.7+b.phase)*4:Math.sin(t*9+b.phase)*1.4;
+  const yy=b.y+bob;
+  const R=b.r;
+  if(R<0.5)return;
+  cx.save();cx.translate(b.x,yy);cx.rotate(b.rot);
+  /* string */
+  cx.strokeStyle='rgba(150,170,190,.7)';cx.lineWidth=1.4;cx.lineCap='round';
+  cx.beginPath();
+  const sway=Math.sin(t*2+b.phase)*6;
+  cx.moveTo(0,R*0.8);
+  cx.quadraticCurveTo(sway*0.6,R*1.7,sway,R*2.3);
+  cx.stroke();
+  /* body */
+  const g=cx.createRadialGradient(-R*0.32,-R*0.34,R*0.1,0,0,R*1.15);
+  g.addColorStop(0,'rgba(255,255,255,.95)');
+  g.addColorStop(0.28,b.c1);
+  g.addColorStop(1,b.c2);
+  cx.fillStyle=g;
+  cx.beginPath();cx.ellipse(0,0,R,R*1.16,0,0,7);cx.fill();
+  /* knot */
+  cx.fillStyle=b.c2;
+  cx.beginPath();cx.moveTo(-3,R*1.05);cx.lineTo(3,R*1.05);cx.lineTo(0,R*1.3);cx.closePath();cx.fill();
+  /* sheen */
+  cx.strokeStyle='rgba(255,255,255,.4)';cx.lineWidth=2;
+  cx.beginPath();cx.ellipse(-R*0.4,-R*0.45,R*0.18,R*0.42,0.4,0,7);cx.stroke();
+  cx.restore();
+}
+/* ------- loop ------- */
+function loop(t){
+  const dt=Math.min(0.05,(t-last)/1000);last=t;
+  step(dt);
+  draw(t/1000);
+  requestAnimationFrame(loop);
+}
+/* ------- ui ------- */
+const $=id=>document.getElementById(id);
+$('tInflate').addEventListener('click',()=>setTool(0));
+$('tPin').addEventListener('click',()=>setTool(1));
+function setTool(t){tool=t;$('tInflate').classList.toggle('on',t===0);$('tPin').classList.toggle('on',t===1);document.body.classList.toggle('mode-pin',t===1);$('hint').textContent=t===0?'hold to inflate & release to float · drag a balloon to push it':'click a balloon to pop it · drag to shove';}
+cv.addEventListener('click',e=>{
+  if(tool===1){
+    for(let i=balloons.length-1;i>=0;i--){const b=balloons[i];if(Math.hypot(b.x-e.clientX,b.y-e.clientY)<b.r*1.15){popBalloon(b);break;}}
+  }
+});
+$('grav').addEventListener('input',e=>{grav=+e.target.value;$('gravv').textContent=grav;});
+$('clear').addEventListener('click',()=>{balloons.length=0;confetti.length=0;growing=null;});
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();setTool(tool===0?1:0);}});
+let last=performance.now();
+addEventListener('load',()=>{resize();last=performance.now();requestAnimationFrame(loop);});
+</script>
+</body>
+</html>

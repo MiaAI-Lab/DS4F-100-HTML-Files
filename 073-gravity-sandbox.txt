@@ -1,0 +1,26 @@
+TITLE: Gravity Sandbox
+PROMPT: Newton meets play-dough: a charcoal #101014 full-screen stage where
+verlet balls in rainbow hsl colors bounce with adjustable restitution and global
+gravitational pull, colliding pairwise via a spatial hash. A single black hole
+can be sunk anywhere — double-click — and its radial attraction draws the balls
+in, an amber lens ring glowing around the void, balls stretching (spaghettifying)
+along the pull as they spiral in. Toolbar: gravity & bounce sliders, ADD PLANET
+mode, black hole toggle, trails toggle, freeze, clear. Mono type, additive
+trails, UI slate.
+DESCRIPTION: A momentum lab on a charcoal stage: rainbow balls flung by
+click-drag slingshot with a satisfying bounce, a gravity slider that tunes from
+moonwalk to brutal surface, and — the centerpiece — a black hole you can place
+with a double-click, its amber lens ring materializing over the ballheap while
+the void sucks balls in, stretching them into tidal threads as they orbit and
+spiral. The slate-bordered toolbar keeps the instrument feel. For tinkerers and
+physics-curious children alike: a browser toy that quietly explains gravity
+through play.
+TECHNIQUES: verlet integration, spatial-hash pairwise collision (impulse +
+separation), black-hole radial attraction with softening, spaghettification
+stretch render via per-ball ellipse, additive accent glow, rainbow hsl bodies,
+optional trail fade with per-frame coverage, DPR-aware canvas fit,
+double-click-guarded events.
+INTERACTION: click-drag = slingshot throw (velocity from drag vector); ADD
+PLANET mode + click = drop a static ball; double-click = place/remove black
+hole; slider gravity, bounce; buttons toggle trails / freeze / clear; T/F/C
+keys mirror the buttons. Everything keeps moving until you freeze it.

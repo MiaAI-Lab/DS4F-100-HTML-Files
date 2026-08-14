@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lunar Observatory — 069</title>
+<style>
+  :root{
+    --mid:#0b1026;
+    --moon:#ece7d8;
+    --beam:#ffd9a0;
+    --ui:#7d8bd4;
+    --muted:#4a5487;
+    --line:rgba(125,139,212,.22);
+    --ink:#0b1026;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(120% 90% at 50% 42%, #0f1640 0%, var(--mid) 48%, #070b1c 100%);
+    color:#dde3f6;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    overflow:hidden;
+  }
+  header{
+    position:absolute;top:clamp(14px,3.6vh,30px);left:clamp(14px,3.6vw,40px);
+    cursor:pointer;user-select:none;padding:6px 10px 6px 0;z-index:3;
+  }
+  header h1{
+    font-family:Georgia,"Times New Roman",serif;font-weight:400;
+    font-size:clamp(30px,6.4vw,58px);letter-spacing:.34em;line-height:.9;
+    color:var(--moon);
+    text-shadow:0 0 30px rgba(236,231,216,.25);
+    transition:letter-spacing .5s ease;
+  }
+  header:hover h1{letter-spacing:.44em}
+  header small{
+    display:block;margin-top:10px;font-size:9px;letter-spacing:.42em;
+    text-transform:uppercase;color:var(--ui);
+  }
+  #view{
+    position:absolute;top:clamp(18px,4.2vh,38px);right:clamp(14px,3.6vw,40px);
+    display:flex;align-items:center;gap:10px;border:1px solid var(--line);
+    padding:9px 14px;background:rgba(11,16,38,.5);letter-spacing:.3em;font-size:10px;color:var(--muted);
+    cursor:pointer;z-index:3;
+  }
+  #view b{color:var(--beam);font-weight:400}
+  #sky{position:absolute;inset:0;width:100%;height:100%;display:block}
+  /* ---- readouts under the moon ---- */
+  #read{
+    position:absolute;left:50%;bottom:clamp(14px,4.6vh,40px);transform:translateX(-50%);
+    text-align:center;letter-spacing:.28em;text-transform:uppercase;font-size:clamp(11px,1.5vw,14px);
+    white-space:nowrap;
+  }
+  #read #phName{color:var(--moon);text-shadow:0 0 16px rgba(255,217,160,.5)}
+  #read #phIll{color:var(--ui);font-size:.78em;letter-spacing:.34em;margin-top:8px;display:block}
+  #read #phDay{margin-top:6px;font-size:.66em;color:var(--muted);letter-spacing:.4em;font-style:normal}
+  /* sun position dial */
+  #dialWrap{
+    position:absolute;right:clamp(14px,3.6vw,44px);bottom:clamp(14px,4vh,40px);
+    width:clamp(96px,13vw,132px);height:clamp(96px,13vw,132px);
+  }
+  #dial{
+    width:100%;height:100%;border-radius:50%;border:1px solid var(--line);
+    background:radial-gradient(circle at 50% 50%, rgba(125,139,212,.10), rgba(11,16,38,.6) 70%);
+    position:relative;cursor:grab;touch-action:none;
+  }
+  #dial .tick{position:absolute;left:50%;top:8px;width:1px;height:5px;background:var(--line);transform:translateX(-50%)}
+  #dial .knob{
+    position:absolute;left:50%;top:50%;width:22px;height:22px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #ffe9c4, var(--beam) 55%, #c98f3a);
+    box-shadow:0 0 18px rgba(255,217,160,.85);
+    transform:translate(-50%,-50%) rotate(0deg) translateY(-44%);
+    transition:transform .08s linear;
+  }
+  #dial::before{
+    content:"☉";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    font-size:11px;color:var(--beam);opacity:.8;
+  }
+  #dialLab{
+    position:absolute;right:0;bottom:-20px;left:0;text-align:center;
+    font-size:8px;letter-spacing:.4em;text-transform:uppercase;color:var(--muted);
+  }
+  /* phase slider */
+  #sliderWrap{position:absolute;left:clamp(14px,3.6vw,44px);bottom:clamp(16px,4.4vh,44px);width:clamp(120px,22vw,240px)}
+  #sliderWrap .lab{font-size:8px;letter-spacing:.4em;text-transform:uppercase;color:var(--muted);margin-bottom:10px;display:flex;justify-content:space-between}
+  #sliderWrap input[type=range]{
+    width:100%;-webkit-appearance:none;appearance:none;height:2px;outline:none;
+    background:linear-gradient(90deg,#0b1026 0%, rgba(236,231,216,.45) 50%, #0b1026 100%);
+  }
+  #sliderWrap input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:14px;height:14px;border-radius:50%;
+    background:var(--beam);border:2px solid var(--ink);box-shadow:0 0 12px rgba(255,217,160,.9);cursor:pointer;
+  }
+  #hint{
+    position:absolute;top:clamp(20px,4.6vh,42px);left:50%;transform:translateX(-50%);
+    font-size:9px;letter-spacing:.34em;text-transform:uppercase;color:var(--muted);white-space:nowrap;
+  }
+  @media (max-width:760px){
+    #sliderWrap{left:50%;bottom:clamp(96px,22vh,130px);transform:translateX(-50%);width:56vw;text-align:center}
+    #dialWrap{right:12px;bottom:12px;width:88px;height:88px}
+    #hint{display:none}
+    #read{bottom:14px}
+  }
+</style>
+</head>
+<body>
+
+<header id="logo" title="toggle view">
+  <h1>LUNAR</h1>
+  <small>observatory · N°069 · serif hour</small>
+</header>
+<div id="view">VIEW <b id="viewTxt">NORTH</b></div>
+<p id="hint">drag the moon · dial the sun · S/T dialogue</p>
+
+<canvas id="sky"></canvas>
+
+<div id="sliderWrap">
+  <div class="lab"><span>NEW</span><span>FULL</span></div>
+  <input id="phaseRange" type="range" min="0" max="360" step="0.5" value="180">
+</div>
+
+<div id="dialWrap">
+  <div id="dial">
+    <div class="tick"></div>
+    <div class="knob" id="knob"></div>
+  </div>
+  <div id="dialLab">sun dial</div>
+</div>
+
+<p id="read">
+  <span id="phName">FULL MOON</span>
+  <span id="phIll">100% ILLUMINATED</span>
+  <i id="phDay">SYNODIC DAY 15 · 04:12</i>
+</p>
+
+<script>
+(function(){
+  "use strict";
+  /* ================= state ================= */
+  var cv=document.getElementById('sky'), ctx;
+  var W=0,H=0,DPR=1;
+  var time=0,last=0;
+  var phi=Math.PI;                 /* 0 = new, π = full */
+  var view='north';                /* 'north' | 'south' */
+  var MOON=560;                    /* fixed texture/shade resolution */
+  var stars=[];
+  var texture=null, shade=null, shadePhi=-9999, shadeView=null;
+  var knob=document.getElementById('knob');
+  var dial=document.getElementById('dial');
+  var phaseRange=document.getElementById('phaseRange');
+  var phName=document.getElementById('phName');
+  var phIll=document.getElementById('phIll');
+  var phDay=document.getElementById('phDay');
+  var viewTxt=document.getElementById('viewTxt');
+  var logo=document.getElementById('logo');
+  var syncing=false;
+
+  var NAMES=[['NEW MOON','New Moon'],['WAXING CRESCENT','Waxing Crescent'],['FIRST QUARTER','First Quarter'],['WAXING GIBBOUS','Waxing Gibbous'],['FULL MOON','Full Moon'],['WANING GIBBOUS','Waning Gibbous'],['LAST QUARTER','Last Quarter'],['WANING CRESCENT','Waning Crescent']];
+
+  function clamp01(v){ return v<0?0:(v>1?1:v); }
+  function lerp(a,b,t){ return a+(b-a)*t; }
+  /* deterministic random for texture */
+  function srand(seed){ var s=seed>>>0; return function(){ s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
+
+  /* ================= texture ================= */
+  function buildTexture(){
+    var t=document.createElement('canvas'); t.width=MOON; t.height=MOON;
+    var c=t.getContext('2d');
+    var R=MOON/2, cx=R, cy=R;
+    /* base sphere albedo */
+    var g=c.createRadialGradient(cx-R*0.28,cy-R*0.3,R*0.05,cx,cy,R);
+    g.addColorStop(0,'#f6f2e6');
+    g.addColorStop(0.75,'#e9e3d0');
+    g.addColorStop(1,'#d7cfb6');
+    c.globalAlpha=1; c.fillStyle=g;
+    c.beginPath(); c.arc(cx,cy,R,0,Math.PI*2); c.fill();
+    /* fine grain */
+    var rnd=srand(20260731);
+    for(var i=0;i<5200;i++){
+      var a=rnd()*Math.PI*2, r=Math.sqrt(rnd())*R*0.98;
+      var px=cx+Math.cos(a)*r, py=cy+Math.sin(a)*r;
+      var v=rnd();
+      if(v<0.5) c.fillStyle='rgba(120,108,82,'+(0.04+rnd()*0.05)+')';
+      else      c.fillStyle='rgba(255,255,244,'+(0.03+rnd()*0.05)+')';
+      c.fillRect(px,py,1+rnd()*1.4,1+rnd()*1.4);
+    }
+    /* maria — dark plains */
+    var maria=[[-0.18,-0.22,0.30],[0.22,0.12,0.20],[-0.08,0.30,0.16],[0.30,-0.30,0.13],[-0.34,0.08,0.14]];
+    for(var m=0;m<maria.length;m++){
+      var mx=cx+maria[m][0]*R, my=cy+maria[m][1]*R, mr=maria[m][2]*R;
+      var mg=c.createRadialGradient(mx,my,0,mx,my,mr);
+      mg.addColorStop(0,'rgba(150,140,110,0.16)');
+      mg.addColorStop(1,'rgba(150,140,110,0)');
+      c.fillStyle=mg; c.beginPath(); c.arc(mx,my,mr,0,Math.PI*2); c.fill();
+    }
+    /* craters: floor + off-centre rim highlights */
+    var rnd2=srand(99137);
+    for(var cr=0;cr<74;cr++){
+      var a2=rnd2()*Math.PI*2, rr=rnd2()*(R-14);
+      var px2=cx+Math.cos(a2)*rr, py2=cy+Math.sin(a2)*rr;
+      var rad=3+rnd2()*rnd2()*22;
+      /* rim (light crescent) */
+      c.strokeStyle='rgba(255,250,230,'+(0.20+rnd2()*0.12)+')';
+      c.lineWidth=Math.max(1,rad*0.22);
+      c.beginPath(); c.arc(px2-rad*0.18, py2-rad*0.18, rad, -Math.PI*0.6, Math.PI*0.5); c.stroke();
+      /* floor */
+      var fg=c.createRadialGradient(px2,py2,rad*0.2,px2,py2,rad);
+      fg.addColorStop(0,'rgba(90,82,60,'+(0.10+rnd2()*0.10)+')');
+      fg.addColorStop(1,'rgba(140,130,102,0)');
+      c.fillStyle=fg; c.beginPath(); c.arc(px2,py2,rad,0,Math.PI*2); c.fill();
+      /* tiny central pit */
+      c.fillStyle='rgba(70,62,44,0.14)';
+      c.beginPath(); c.arc(px2+rad*0.12, py2+rad*0.12, rad*0.3, 0, Math.PI*2); c.fill();
+    }
+    texture=t;
+  }
+  /* ================= shading (per-pixel lambert) ================= */
+  function buildShade(){
+    var phiNow=phi;
+    var north=view==='north';
+    var s=document.createElement('canvas'); s.width=MOON; s.height=MOON;
+    var sc=s.getContext('2d');
+    var R=MOON/2;
+    var img=sc.createImageData(MOON,MOON);
+    var d=img.data;
+    var lx=Math.cos(phiNow), ly=Math.sin(phiNow)*(north?1:-1), lz=0.34;
+    var ll=Math.sqrt(lx*lx+ly*ly+lz*lz); lx/=ll; ly/=ll; lz/=ll;
+    for(var y=0;y<MOON;y++){
+      var dy=(y-R)/R, dy2=dy*dy;
+      for(var x=0;x<MOON;x++){
+        var dx=(x-R)/R, dx2=dx*dx;
+        var r2=dx2+dy2;
+        var idx=(y*MOON+x)*4;
+        if(r2>1){
+          d[idx+3]=0; continue;
+        }
+        var nz=Math.sqrt(Math.max(0,1-r2));
+        var lam=dx*lx+dy*ly+nz*lz;
+        if(lam<0) lam=0;
+        var lit=0.10+0.90*Math.pow(lam,1.18);
+        /* limb darkening — edges roll to black-blue */
+        var limb=1-0.24*Math.pow(r2,1.6);
+        var L=lit*limb;
+        /* soft alpha feather at the limb */
+        var alpha=(1-r2)*28; if(alpha>1) alpha=1;
+        d[idx]  =Math.round(lerp(9,246,L));    /* R */
+        d[idx+1]=Math.round(lerp(12,242,L));   /* G */
+        d[idx+2]=Math.round(lerp(30,228,L));   /* B — cooler in shadow */
+        d[idx+3]=Math.round(255*alpha);
+      }
+    }
+    sc.putImageData(img,0,0);
+    shade=s; shadePhi=phiNow; shadeView=view;
+  }
+
+  /* ================= stars ================= */
+  function buildStars(){
+    stars.length=0;
+    var n=Math.round((W*H)/5200); if(n>240) n=240;
+    for(var i=0;i<n;i++){
+      stars.push({x:Math.random()*W, y:Math.random()*H*0.92,
+        r:Math.random()*1.1+0.25, tw:Math.random()*Math.PI*2, a:0.25+Math.random()*0.6});
+    }
+  }
+
+  /* ================= sizing ================= */
+  function fit(){
+    W=window.innerWidth; H=window.innerHeight;
+    DPR=Math.min(2,window.devicePixelRatio||1);
+    cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+    ctx=cv.getContext('2d');
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    buildStars();
+  }
+  window.addEventListener('resize',fit);
+  fit();
+
+  /* ================= rendering ================= */
+  function drawBackdrop(t){
+    /* nebula haze */
+    ctx.globalCompositeOperation='lighter';
+    var ng=ctx.createRadialGradient(W*0.5,H*0.42,10,W*0.5,H*0.42,W*0.55);
+    ng.addColorStop(0,'rgba(74,84,145,0.10)');
+    ng.addColorStop(1,'rgba(74,84,145,0)');
+    ctx.fillStyle=ng; ctx.fillRect(0,0,W,H);
+    /* stars */
+    for(var i=0;i<stars.length;i++){
+      var s=stars[i];
+      var tw=0.62+0.38*Math.sin(t*1.1+s.tw);
+      ctx.fillStyle='rgba(210,222,255,'+(s.a*tw)+')';
+      ctx.fillRect(s.x,s.y,s.r,s.r);
+    }
+    ctx.globalCompositeOperation='source-over';
+  }
+  function drawMoon(){
+    if(!texture) buildTexture();
+    if(shade===null || shadePhi!==phi || shadeView!==view) buildShade();
+    var cx=W/2, cy=H*0.46;
+    var m=Math.min(W*0.60, H*0.56, 600);
+    var Rm=m/2;
+    /* halo */
+    ctx.globalCompositeOperation='lighter';
+    var halo=ctx.createRadialGradient(cx,cy,Rm*0.6,cx,cy,Rm*1.54);
+    halo.addColorStop(0,'rgba(236,231,216,0.14)');
+    halo.addColorStop(0.7,'rgba(125,139,212,0.05)');
+    halo.addColorStop(1,'rgba(125,139,212,0)');
+    ctx.fillStyle=halo; ctx.beginPath(); ctx.arc(cx,cy,Rm*1.54,0,Math.PI*2); ctx.fill();
+    ctx.globalCompositeOperation='source-over';
+    /* rotated textured sphere, then multiply-by-shade */
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.rotate(time*0.02);
+    ctx.drawImage(texture,-Rm,-Rm,m,m);
+    ctx.globalCompositeOperation='multiply';
+    ctx.drawImage(shade,-Rm,-Rm,m,m);
+    ctx.globalCompositeOperation='source-over';
+    ctx.restore();
+    /* sun position marker */
+    var sa=phi+0;                     /* sun circles the moon */
+    var sunX=cx+Math.cos(sa)*Rm*1.5, sunY=cy+Math.sin(sa)*Rm*1.5*(view==='north'?1:1);
+    ctx.globalCompositeOperation='lighter';
+    var sg=ctx.createRadialGradient(sunX,sunY,1,sunX,sunY,46);
+    sg.addColorStop(0,'rgba(255,217,160,0.95)');
+    sg.addColorStop(0.4,'rgba(255,217,160,0.22)');
+    sg.addColorStop(1,'rgba(255,217,160,0)');
+    ctx.fillStyle=sg; ctx.beginPath(); ctx.arc(sunX,sunY,46,0,Math.PI*2); ctx.fill();
+    /* beam: faint light bridge from sun to the lit limb */
+    var beam=ctx.createLinearGradient(sunX,sunY,cx,cy);
+    beam.addColorStop(0,'rgba(255,217,160,0.10)');
+    beam.addColorStop(1,'rgba(255,217,160,0)');
+    ctx.strokeStyle=beam; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(sunX,sunY);
+    /* aim at nearest point on the moon's limb facing the sun */
+    var dirX=cx-sunX, dirY=cy-sunY, dl=Math.sqrt(dirX*dirX+dirY*dirY)||1;
+    ctx.lineTo(cx-dirX/dl*Rm, cy-dirY/dl*Rm);
+    ctx.stroke();
+    ctx.globalCompositeOperation='source-over';
+  }
+
+  /* ================= state -> UI ================= */
+  function phaseInfo(ph){
+    var f=((ph%(Math.PI*2))+Math.PI*2)%(Math.PI*2)/(Math.PI*2);
+    var illum=(1-Math.cos(ph))/2;
+    var idx=Math.round(f*8)%8;
+    var day=Math.round(f*29.53);
+    return {name:NAMES[idx][0], illum:Math.round(illum*100), day:day};
+  }
+  function publish(){
+    var pi=phaseInfo(phi);
+    phName.textContent=pi.name;
+    phIll.textContent=pi.illum+'% ILLUMINATED — '+(view==='north'?'NORTHERN':'SOUTHERN')+' ASPECT';
+    phDay.textContent='SYNODIC DAY '+pi.day+' · 04:12';
+    viewTxt.textContent=view.toUpperCase();
+    /* knob angle on dial: matches the pointer's screen angle (0°=east, clockwise) */
+    var deg=((phi%(Math.PI*2))/(Math.PI*2))*360;
+    knob.style.transform='translate(-50%,-50%) rotate('+((deg+90)%360)+'deg) translateY(-44%)';
+    syncing=true;
+    phaseRange.value=String(deg);
+    syncing=false;
+  }
+
+  /* ================= inputs ================= */
+  /* drag the moon horizontally to spin the phase */
+  var dragMoon=null;
+  window.addEventListener('pointerdown',function(e){
+    var cx=W/2, cy=H*0.46, m=Math.min(W*0.60,H*0.56,600)/2;
+    var dx=e.clientX-cx, dy=e.clientY-cy;
+    if(Math.hypot(dx,dy)<m*1.12 && Math.hypot(dx,dy)>0){
+      dragMoon={lastX:e.clientX};
+      e.preventDefault();
+    }
+  });
+  window.addEventListener('pointermove',function(e){
+    if(dragMoon){
+      var dphi=((e.clientX-dragMoon.lastX)/W)*Math.PI*2.4;
+      phi=(phi-dphi);
+      while(phi<0)phi+=Math.PI*2; while(phi>=Math.PI*2)phi-=Math.PI*2;
+      dragMoon.lastX=e.clientX;
+      publish();
+    }
+  });
+  window.addEventListener('pointerup',function(){ dragMoon=null; });
+  /* slider */
+  phaseRange.addEventListener('input',function(){
+    if(syncing) return;
+    phi=(parseFloat(phaseRange.value)/360)*Math.PI*2;
+    publish();
+  });
+  /* dial: rotate knob */
+  function dialAngle(e){
+    var r=dial.getBoundingClientRect();
+    var a=Math.atan2(e.clientY-(r.top+r.height/2), e.clientX-(r.left+r.width/2));
+    if(a<0) a+=Math.PI*2;
+    return a;
+  }
+  dial.addEventListener('pointerdown',function(e){ dial.setPointerCapture(e.pointerId); setPhiFromDial(e); });
+  dial.addEventListener('pointermove',function(e){ if(e.buttons>0) setPhiFromDial(e); });
+  function setPhiFromDial(e){
+    var a=dialAngle(e);
+    /* map dial angle to phi so knob points at the sun; dial 0° (right) = full-ish */
+    phi=(a)%(Math.PI*2);
+    publish();
+  }
+  /* click the LUNAR label toggles hemisphere */
+  function toggleView(){
+    view=(view==='north')?'south':'north';
+    publish();
+  }
+  logo.addEventListener('click',toggleView);
+  document.getElementById('view').addEventListener('click',toggleView);
+
+  /* keyboard: S toggles view, arrows nudge phase */
+  window.addEventListener('keydown',function(e){
+    if(e.code==='KeyS'){ toggleView(); return; }
+    if(e.code==='ArrowRight'){ phi=(phi+0.05)%(Math.PI*2); publish(); }
+    if(e.code==='ArrowLeft'){ phi=(phi-0.05+Math.PI*2)%(Math.PI*2); publish(); }
+  });
+
+  /* ================= loop ================= */
+  function frame(now){
+    var dt=Math.min(0.05,(now-last)/1000||0.016);
+    last=now; time+=dt;
+    ctx.clearRect(0,0,W,H);
+    drawBackdrop(time);
+    drawMoon();
+    requestAnimationFrame(frame);
+  }
+
+  buildTexture();
+  publish();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

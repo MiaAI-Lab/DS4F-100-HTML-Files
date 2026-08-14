@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abyss — 067</title>
+<style>
+  :root{
+    --abyss:#020b14;
+    --glow:#67e8f9;
+    --muted:#46647c;
+    --line:rgba(148,196,232,0.16);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--abyss);
+    color:#cfe6f4;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    overflow:hidden;
+  }
+  #sea{position:absolute;inset:0;width:100%;height:100%;display:block}
+  /* top waterline haze + bottom abyss fog as pure CSS layers above canvas */
+  .fog{position:absolute;inset:0;pointer-events:none}
+  .fog-top{
+    background:radial-gradient(120% 70% at 50% -10%, rgba(34,94,133,0.42), rgba(2,11,20,0) 55%);
+  }
+  .fog-bot{
+    background:radial-gradient(130% 90% at 50% 115%, rgba(0,0,0,0.78), rgba(2,11,20,0) 55%);
+  }
+  header{
+    position:absolute;top:clamp(14px,4vh,34px);left:clamp(14px,4vw,44px);
+    letter-spacing:.34em;text-transform:uppercase;font-size:clamp(11px,1.5vw,15px);
+    color:var(--glow);text-shadow:0 0 18px rgba(103,232,249,.9), 0 0 44px rgba(103,232,249,.4);
+  }
+  header small{display:block;margin-top:7px;font-size:9px;letter-spacing:.26em;color:var(--muted);text-shadow:none}
+  footer{
+    position:absolute;bottom:clamp(14px,4vh,32px);left:50%;transform:translateX(-50%);
+    font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);
+    background:rgba(2,11,20,.55);padding:8px 16px;border:1px solid var(--line);
+    text-align:center;white-space:nowrap;
+  }
+  footer b{color:var(--glow);font-weight:400}
+  #pop{
+    position:absolute;bottom:clamp(16px,6vh,40px);right:clamp(14px,3vw,36px);
+    display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 16px;
+    background:rgba(4,20,34,.5);border:1px solid var(--line);
+  }
+  #pop .lab{font-size:9px;letter-spacing:.24em;text-transform:uppercase;color:var(--muted)}
+  #pop input[type=range]{
+    width:130px;height:2px;background:linear-gradient(90deg, rgba(103,232,249,.9), rgba(196,181,253,.9));
+    -webkit-appearance:none;appearance:none;outline:none;border-radius:0;
+  }
+  #pop input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:12px;height:12px;border-radius:50%;
+    background:#cfe6f4;border:2px solid var(--abyss);box-shadow:0 0 12px rgba(103,232,249,.9);
+    cursor:pointer;
+  }
+  #pop #popVal{font-size:11px;color:var(--glow);letter-spacing:.2em}
+  /* depth gauge */
+  #depth{
+    position:absolute;left:clamp(14px,3vw,36px);bottom:clamp(16px,6vh,40px);
+    writing-mode:vertical-rl;font-size:9px;letter-spacing:.4em;text-transform:uppercase;
+    color:var(--muted);
+  }
+  #depth i{font-style:normal;animation:blink 5s infinite}
+  @keyframes blink{0%,86%,100%{opacity:1}88%,94%{opacity:.25}}
+  @media (max-width:700px){
+    footer{white-space:normal;width:auto;max-width:88vw}
+    #pop{flex-direction:row;gap:10px;right:12px;bottom:12px}
+    #pop .lab{display:none}
+    #depth{display:none}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="sea"></canvas>
+<div class="fog fog-top"></div>
+<div class="fog fog-bot"></div>
+
+<header>DEEP ABYSS<small>jellyfish · field study 067</small></header>
+<footer><b>click</b> to add a jelly — <b>drag</b> to kick them — <b>double-click</b> makes them bloom</footer>
+<div id="pop">
+  <span class="lab">Population</span>
+  <input id="popSlider" type="range" min="1" max="14" step="1" value="6">
+  <span id="popVal">06</span>
+</div>
+<div id="depth">DEPTH −<i>3800</i> M</div>
+
+<script>
+(function(){
+  "use strict";
+  /* ================= state ================= */
+  var cv=document.getElementById('sea'), ctx;
+  var W=0,H=0,DPR=1;
+  var time=0, last=0;
+  var jellies=[];
+  var motes=[];
+  var cursor={x:-99,y:-99,on:false,mvx:0,mvy:0};
+  var bloomSync=0;                 /* 1 → jellies chasing a common pulse */
+  var masterPhase=0;
+  var popSlider=document.getElementById('popSlider');
+  var popVal=document.getElementById('popVal');
+  var PAL=[[103,232,249],[196,181,253],[249,168,212],[190,242,100]];
+
+  /* clamped random helper */
+  function rand(a,b){ return a+Math.random()*(b-a); }
+  function hash(n){ var s=Math.sin(n*127.1)*43758.5453; return s-Math.floor(s); }
+
+  /* ================= plankton ================= */
+  function buildMotes(){
+    motes.length=0;
+    for(var i=0;i<130;i++){
+      motes.push({x:Math.random(),y:Math.random(),r:rand(0.5,1.6),
+        s:rand(0.004,0.014), ph:Math.random()*Math.PI*2});
+    }
+  }
+
+  /* ================= jellyfish ================= */
+  function makeJelly(x,y,seed){
+    var s=seed;
+    var col=PAL[Math.floor(hash(s++*3.7)*PAL.length)];
+    var size=rand(26,58);
+    var tent=5+Math.floor(hash(s++*7.3)*5);       /* 5..9 */
+    var pts=[];
+    for(var t=0;t<tent;t++){
+      var chain=[];
+      for(var k=0;k<9;k++) chain.push({x:0,y:0});
+      pts.push(chain);
+    }
+    return {
+      x:x, y:y,
+      vx:rand(-4,4), vy:-rand(4,14),
+      size:size, col:col,
+      phase:Math.random()*Math.PI*2,
+      pspd:rand(1.6,2.6),
+      sway:rand(0.4,0.9),
+      tent:tent, chains:pts,
+      seg:size*0.16,
+      seed:s,
+      amp:rand(0.55,1)
+    };
+  }
+  function addJelly(nearCursor){
+    if(jellies.length>=14) return;
+    var x,y;
+    if(nearCursor){ x=cursor.x; y=cursor.y; }
+    else { x=rand(0.15,0.85)*W; y=rand(0.12,0.7)*H; }
+    var j=makeJelly(x,y,jellies.length*31+Math.random()*100);
+    jellies.push(j);
+    popSlider.value=String(jellies.length);
+    popVal.textContent=String(jellies.length).padStart(2,'0');
+  }
+  function setPopulation(n){
+    n=Math.max(1,Math.min(14,n));
+    while(jellies.length>n) jellies.pop();
+    while(jellies.length<n) addJelly(false);
+    popVal.textContent=String(jellies.length).padStart(2,'0');
+  }
+
+  /* ================= sizing ================= */
+  function fit(){
+    W=window.innerWidth; H=window.innerHeight;
+    DPR=Math.min(2,window.devicePixelRatio||1);
+    cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+    ctx=cv.getContext('2d');
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    buildMotes();
+  }
+  window.addEventListener('resize',fit);
+  fit();
+
+  /* light rays: faint god-rays from upper-left */
+  function drawRays(t){
+    ctx.globalCompositeOperation='lighter';
+    var n=9;
+    for(var i=0;i<n;i++){
+      var x0=-W*0.1 + (i/(n-1))*W*1.25 + Math.sin(t*0.05+i*2.7)*30;
+      var w0=W*0.04+40, drift=Math.sin(t*0.11+i*1.3)*0.12;
+      var grad=ctx.createLinearGradient(x0,0,x0+W*0.6*drift+Math.sin(i)*30,H);
+      var g2=ctx.createLinearGradient(x0,0,x0+Math.sin(i*3.1)*W*0.08,H);
+      var a1=0.030+0.018*Math.sin(t*0.23+i*1.9);
+      grad.addColorStop(0,'rgba(120,190,230,'+(0.05+a1)+')');
+      grad.addColorStop(1,'rgba(120,190,230,0)');
+      g2.addColorStop(0,'rgba(160,220,255,0.06)');
+      g2.addColorStop(1,'rgba(160,220,255,0)');
+      ctx.fillStyle=grad;
+      ctx.beginPath();
+      ctx.moveTo(x0,0);
+      ctx.lineTo(x0+W*0.16*drift+i*3,0);
+      ctx.lineTo(x0-w0*0.5+W*0.10, H);
+      ctx.lineTo(x0-w0*0.5-W*0.05, H);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.globalCompositeOperation='source-over';
+  }
+
+  /* ================= jelly rendering ================= */
+  function drawJelly(j){
+    ctx.globalCompositeOperation='lighter';
+    var pulse=1+0.13*Math.sin(j.phase+0);
+    var bh=j.size*(1.06+0.10*Math.sin(j.phase))*pulse;
+    var bx=j.x, by=j.y;
+
+    /* --- tentacles first (behind bell) --- */
+    for(var t=0;t<j.tent;t++){
+      var chain=j.chains[t];
+      var frac=(t+0.5)/j.tent;
+      var rimA=-Math.PI*0.5+Math.PI*0.9*frac;          /* -90°.. +90° */
+      var rx=j.x+Math.cos(rimA)*j.size*0.78;
+      var ry=j.y+Math.sin(rimA)*j.size*0.70;
+      /* rope: pin head, wave down */
+      var px=rx, py=ry, dir=Math.PI/2+Math.sin(j.phase*0.7+t)*0.35;
+      var n=chain.length;
+      chain[0].x=px; chain[0].y=py;
+      for(var k=1;k<n;k++){
+        var c=chain[k], p=chain[k-1];
+        var wave=Math.sin(time*j.pspd*0.6 - k*0.8 + t*1.7 + j.seed)* (j.amp*1.6*(1-k/n));
+        dir += wave*0.06;
+        var bow=Math.sin(time*j.pspd*0.5+t*2.1)*0.05*(n-k)/n;
+        var nd=dir+bow;
+        c.x=p.x+Math.cos(nd)*j.seg;
+        c.y=p.y+Math.sin(nd)*j.seg*0.85+0.3;
+        dir=nd;
+      }
+      /* draw tentacle */
+      ctx.strokeStyle='rgba('+j.col[0]+','+j.col[1]+','+j.col[2]+',0.10)';
+      ctx.lineWidth=j.size*0.16;
+      ctx.lineCap='round'; ctx.lineJoin='round';
+      ctx.beginPath();
+      ctx.moveTo(chain[0].x,chain[0].y);
+      for(var kk=1;kk<n;kk++) ctx.lineTo(chain[kk].x,chain[kk].y);
+      ctx.stroke();
+    }
+
+    /* tinted halo for the bell */
+    var halo=ctx.createRadialGradient(bx,by-j.size*0.2,2,bx,by-j.size*0.2,j.size*1.9);
+    halo.addColorStop(0,'rgba('+j.col[0]+','+j.col[1]+','+j.col[2]+',0.30)');
+    halo.addColorStop(0.5,'rgba('+j.col[0]+','+j.col[1]+','+j.col[2]+',0.08)');
+    halo.addColorStop(1,'rgba('+j.col[0]+','+j.col[1]+','+j.col[2]+',0)');
+    ctx.fillStyle=halo;
+    ctx.beginPath(); ctx.arc(bx,by-j.size*0.2, j.size*1.9, 0, Math.PI*2); ctx.fill();
+
+    /* --- bell dome --- */
+    var r=j.size*pulse;
+    var h=bh;
+    ctx.fillStyle='rgba('+j.col[0]+','+j.col[1]+','+j.col[2]+',0.20)';
+    ctx.beginPath();
+    ctx.moveTo(bx-r,by);
+    ctx.quadraticCurveTo(bx-r*1.02, by-h*0.92, bx, by-h);
+    ctx.quadraticCurveTo(bx+r*1.02, by-h*0.92, bx+r, by);
+    ctx.quadraticCurveTo(bx, by+r*0.5, bx-r, by);
+    ctx.closePath(); ctx.fill();
+
+    /* brighter bell body (inner skin) */
+    var body=ctx.createLinearGradient(bx,by-h,bx,by);
+    body.addColorStop(0,'rgba('+j.col[0]+','+j.col[1]+','+j.col[2]+',0.55)');
+    body.addColorStop(0.75,'rgba('+j.col[0]+','+j.col[1]+','+j.col[2]+',0.18)');
+    body.addColorStop(1,'rgba('+j.col[0]+','+j.col[1]+','+j.col[2]+',0.05)');
+    ctx.fillStyle=body;
+    ctx.beginPath();
+    ctx.moveTo(bx-r*0.82,by);
+    ctx.quadraticCurveTo(bx-r*0.82, by-h*0.86, bx, by-h*0.98);
+    ctx.quadraticCurveTo(bx+r*0.82, by-h*0.86, bx+r*0.82, by);
+    ctx.quadraticCurveTo(bx, by+r*0.4, bx-r*0.82, by);
+    ctx.closePath(); ctx.fill();
+
+    /* bell top sparkle */
+    var core=ctx.createRadialGradient(bx,by-h*0.85,1,bx,by-h*0.85,r*0.5);
+    core.addColorStop(0,'rgba(240,255,255,'+(0.5+0.3*Math.sin(j.phase+1)) +')');
+    core.addColorStop(1,'rgba(240,255,255,0)');
+    ctx.fillStyle=core;
+    ctx.beginPath(); ctx.arc(bx,by-h*0.85,r*0.5,0,Math.PI*2); ctx.fill();
+
+    /* bell rim line */
+    ctx.strokeStyle='rgba(230,255,255,0.22)';
+    ctx.lineWidth=1.4;
+    ctx.beginPath();
+    ctx.arc(bx,by,r*0.82,Math.PI*0.15,Math.PI*0.85);
+    ctx.stroke();
+    ctx.globalCompositeOperation='source-over';
+  }
+  /* ================= jelly physics ================= */
+  function stepJellies(dt){
+    var n=jellies.length;
+    for(var i=0;i<n;i++){
+      var j=jellies[i];
+      if(bloomSync>0.001){
+        /* chase master pulse, then drift apart */
+        var d=masterPhase-j.phase; while(d>Math.PI)d-=Math.PI*2; while(d<-Math.PI)d+=Math.PI*2;
+        j.phase+=d*Math.min(1,dt*3.2);
+      } else {
+        j.phase+=j.pspd*dt;
+      }
+      if(bloomSync>0) bloomSync=Math.max(0,bloomSync-dt*0.9);
+      /* sway + buoyancy */
+      j.vx+=Math.sin(time*0.4+j.seed)*0.05*dt*60*0.01;
+      j.vx+=(cursor.on? (cursor.x-j.x)*0.06 : 0)*dt*0.1*12;
+      j.vy-=2.2*dt;                        /* gentle buoyancy */
+      j.vy*=Math.pow(0.94,dt*14);
+      j.vx*=Math.pow(0.94,dt*14);
+      j.x+=j.vx*dt; j.y+=j.vy*dt;
+      /* wrap around edges softly */
+      if(j.x< -80) j.x=W+80; if(j.x>W+80) j.x=-80;
+      if(j.y< -120) j.y=H+60;
+      if(j.y>H+60) j.y=-120;
+      /* soft separation from siblings */
+      for(var k=i+1;k<n;k++){
+        var o=jellies[k];
+        var dx=o.x-j.x, dy=o.y-j.y, d2=dx*dx+dy*dy;
+        if(d2<8100 && d2>0.01){
+          var d=Math.sqrt(d2), push=((90-d)/90)*2.2*dt*40*0.06;
+          j.x-=dx/d*push*0.5; j.y-=dy/d*push*0.5;
+          o.x+=dx/d*push*0.5; o.y+=dy/d*push*0.5;
+        }
+      }
+    }
+  }
+  function kick(x,y,mx,my){
+    for(var i=0;i<jellies.length;i++){
+      var j=jellies[i];
+      var dx=j.x-x, dy=j.y-y, d2=dx*dx+dy*dy;
+      if(d2<120*120){
+        j.vx+=mx*1.4; j.vy+=my*1.4;
+      }
+    }
+  }
+
+  /* ================= motes ================= */
+  function drawMotes(t){
+    for(var i=0;i<motes.length;i++){
+      var m=motes[i];
+      var x=(m.x*W + Math.sin(t*m.s*6+m.ph)*14);
+      var y=(m.y*H + Math.cos(t*m.s*5+m.ph)*10);
+      var tw=0.25+0.25*Math.sin(t*1.3+m.ph);
+      ctx.fillStyle='rgba(150,200,235,'+tw+')';
+      ctx.fillRect(x,y,m.r,m.r);
+    }
+  }
+
+  /* ================= inputs ================= */
+  window.addEventListener('pointermove',function(e){
+    cursor.on=true; cursor.x=e.clientX; cursor.y=e.clientY;
+    cursor.mvx=(e.movementX||0); cursor.mvy=(e.movementY||0);
+  });
+  window.addEventListener('pointerdown',function(e){
+    cursor.mvx=0; cursor.mvy=0;
+  });
+  window.addEventListener('pointerup',function(e){
+    if(e.detail===2){
+      /* bloom */
+      bloomSync=1; masterPhase=Math.random()*Math.PI*2;
+      return;
+    }
+  });
+  /* click adds a jelly unless it was part of a double click */
+  window.addEventListener('click',function(e){
+    if(e.detail>1) return;
+    cursor.x=e.clientX; cursor.y=e.clientY;
+    addJelly(true);
+  });
+  window.addEventListener('pointermove',function(e){
+    if(e.buttons&&e.buttons>0){
+      kick(e.clientX,e.clientY,(e.movementX||0),(e.movementY||0));
+    }
+  });
+  popSlider.addEventListener('input',function(){ setPopulation(parseInt(popSlider.value,10)); });
+
+  /* ================= loop ================= */
+  function frame(now){
+    var dt=Math.min(0.05,(now-last)/1000||0.016);
+    last=now; time+=dt;
+    if(dt>0){
+      stepJellies(dt);
+    }
+    ctx.clearRect(0,0,W,H);
+    drawRays(time);
+    drawMotes(time);
+    for(var i=0;i<jellies.length;i++) drawJelly(jellies[i]);
+    requestAnimationFrame(frame);
+  }
+
+  /* seed a starter shoal */
+  setPopulation(6);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

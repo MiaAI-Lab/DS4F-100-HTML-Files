@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora Borealis — 054</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#020810}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       font-weight:200;font-style:italic;-webkit-font-smoothing:antialiased}
+  canvas.sky{position:fixed;inset:0;width:100vw;height:100dvh;display:block;cursor:crosshair}
+  .cap{position:fixed;left:50%;transform:translateX(-50%);bottom:clamp(14px,3vw,26px);
+    width:max-content;max-width:92vw;text-align:center;color:rgba(214,255,236,.78);
+    font-size:clamp(11px,1.4vw,14px);letter-spacing:3px;text-transform:uppercase;
+    text-shadow:0 2px 10px rgba(0,0,0,.7);user-select:none;pointer-events:none;white-space:nowrap}
+  .cap em{font-style:italic;color:rgba(190,230,255,.9)}
+  .tag{position:fixed;right:16px;bottom:16px;font-size:10px;letter-spacing:2px;color:rgba(152,213,190,.45);pointer-events:none}
+  .hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:rgba(190,235,215,.55);
+    font-size:clamp(12px,1.6vw,16px);letter-spacing:3.5px;text-transform:uppercase;pointer-events:none;
+    opacity:1;transition:opacity 2s ease .5s}
+  .hint.away{opacity:0}
+</style>
+</head>
+<body>
+  <canvas class="sky" id="sky"></canvas>
+  <div class="hint">move — the curtains follow you</div>
+  <div class="cap"><em>aurora borealis</em> · 68.35° N 18.82° E · <span id="winds">wind: still</span></div>
+  <div class="tag">054 / NORTHERN LIGHTS</div>
+  <script>
+  (function(){
+    "use strict";
+    var cv=document.getElementById('sky');
+    var ctx=cv.getContext('2d');
+    var W=0,H=0,DPR=1,ridgeY=0;
+    function fit(){
+      W=window.innerWidth;H=window.innerHeight;
+      DPR=Math.min(window.devicePixelRatio||1,2);
+      var pw=Math.round(W*DPR),ph=Math.round(H*DPR);
+      if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
+      ctx.setTransform(DPR,0,0,DPR,0,0);
+      ridgeY=H*0.84;
+    }
+    window.addEventListener('resize',fit);
+
+    var mult=function(a){var s=Math.sin(a*127.1)*43758.5453;return s-Math.floor(s);};
+
+    /* stars */
+    var stars=[];
+    function seedStars(){
+      stars.length=0;
+      for(var i=0;i<170;i++)stars.push({x:mult(i*7.7+3)*W,y:mult(i*13.1+9)*ridgeY*0.94,
+        r:0.5+mult(i*23+5)*1.8,ph:mult(i*37+11)*6.28,tw:0.5+mult(i*47+7)*0.5,big:mult(i*3+1)>0.9});
+    }
+
+    /* ribbons */
+    var RB=[
+      {base:0.34,amp:0.05,k:[0.006,0.013],sp:[0.5,0.3],ph:0.0,col:[70,240,160],taper:0.42},
+      {base:0.42,amp:0.06,k:[0.005,0.011],sp:[0.4,0.33],ph:1.9,col:[138,92,255],taper:0.50},
+      {base:0.30,amp:0.045,k:[0.007,0.015],sp:[0.55,0.28],ph:3.4,col:[61,218,215],taper:0.36},
+      {base:0.50,amp:0.05,k:[0.0045,0.01],sp:[0.35,0.3],ph:5.2,col:[70,240,160],taper:0.58}
+    ];
+
+    /* interaction state */
+    var mx=-9999,my=-9999,WIND=0;
+    var windEl=document.getElementById('winds');
+    var ripples=[]; /* click burst pulses: {x,y,age} in fractions of screen */
+    cv.addEventListener('pointermove',function(e){
+      mx=e.clientX;my=e.clientY;
+      var dx=e.movementX||0;
+      WIND=Math.max(-1,Math.min(1,WIND+dx*0.012));
+    });
+    cv.addEventListener('pointerleave',function(){mx=-9999;my=-9999;});
+    cv.addEventListener('pointerdown',function(e){
+      ripples.push({x:e.clientX/W,y:e.clientY/H,age:0,life:1.7});
+    });
+
+    /* windspeed label */
+    var windLabel=0;
+    function dispHue(base,drift,time){
+      var t2=(time*0.02+drift)%1;
+      if(t2<0.5)return[base[0]+(t2*2)*(138-70),base[1]+(t2*2)*(92-240),base[2]+(t2*2)*(255-160)];
+      return[base[0]+((1-t2)*2)*(70-138),base[1]+((1-t2)*2)*(240-92),base[2]+((1-t2)*2)*(160-255)];
+    }
+
+    function frame(now){
+      var time=now/1000;
+      W=window.innerWidth;H=window.innerHeight; // cheap re-read in case of mobile resize
+      var mouseDx=0;
+      /* drift wind toward 0 slowly */
+      WIND*=Math.pow(0.02,0.016);
+
+      /* deep night sky */
+      var g=ctx.createLinearGradient(0,0,0,H);
+      g.addColorStop(0,'#020810');
+      g.addColorStop(0.75,'#040b16');
+      g.addColorStop(1,'#06101d');
+      ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+      /* stars */
+      for(var s=0;s<stars.length;s++){
+        var st=stars[s];
+        var a=(0.35+0.65*(0.5+0.5*Math.sin(time*1.7+st.ph)))*st.tw*(st.big?1.3:0.8);
+        ctx.fillStyle='rgba(240,248,255,'+a+')';
+        ctx.beginPath();ctx.arc(st.x,st.y,st.r,0,Math.PI*2);ctx.fill();
+        if(st.big){ctx.fillStyle='rgba(200,225,255,'+(a*0.35)+')';
+          ctx.beginPath();ctx.arc(st.x,st.y,st.r*2.6,0,Math.PI*2);ctx.fill();}
+      }
+
+      /* wind influence factor from cursor (fraction space) */
+      var fw=function(x,y){
+        var val=0;
+        if(mx>-500){
+          var dx=(mx/W-x)*W/160,dy=(my/H-y)*H/120;
+          val=Math.exp(-(dx*dx+dy*dy))*WIND;
+        }
+        for(var r0=0;r0<ripples.length;r0++){
+          var rp=ripples[r0];
+          var rr=rp.age/rp.life;
+          var ddx=(rp.x-x)*W/300, ddy=(rp.y-y)*H/300;
+          var inv=Math.exp(-(ddx*ddx+ddy*ddy));
+          val+= inv*(1-rr)*Math.sin(rr*5*6.28)*0.9;
+        }
+        return val;
+      };
+
+      /* aurora ribbons */
+      ctx.globalCompositeOperation='lighter';
+      for(var ri=0;ri<RB.length;ri++){
+        var rb=RB[ri];
+        var col=dispHue(rb.col,ri*0.31,time);
+        var step=Math.max(8,W/160);
+        var ptsTop=[],ptsBot=[];
+        for(var x=0;x<=W+step;x+=step){
+          var u=x*0.004;
+          var disp= fw(x/W,0.4);
+          var centerY= rb.base*H
+            + Math.sin(x*0.012+ time*rb.sp[0]*0.7+ rb.ph)*rb.amp*H
+            + Math.sin(x*0.021+ time*rb.sp[1]*0.8+ rb.ph*2.1)*rb.amp*H*0.6
+            + disp*H*0.09;
+          var th= rb.taper*40*(1-Math.abs(u/2-0.2)) + disp*H*0.01;
+          ptsTop.push(centerY - th);
+          ptsBot.push(centerY - th*0.08);
+        }
+        var many=4;
+        for(var pass=0;pass<many;pass++){
+          var jitter=Math.sin(time*2+ri*3+pass);
+          ctx.beginPath();
+          ctx.moveTo(0,ptsTop[0]);
+          for(var p=1;p<ptsTop.length;p++)ctx.lineTo(p*step,ptsTop[p]+pass*jitter*1.5);
+          for(var q2=ptsBot.length-1;q2>=0;q2--)ctx.lineTo(q2*step,ptsBot[q2]);
+          ctx.closePath();
+          var ag=(pass===0)?0.10:0.055;
+          if(pass===0){ctx.shadowBlur=38;ctx.shadowColor='rgb('+col[0]+','+col[1]+','+col[2]+')';}
+          else ctx.shadowBlur=0;
+          var alpha=0.28-pass*0.05;
+          ctx.fillStyle='rgba('+col[0]+','+col[1]+','+col[2]+','+alpha+')';
+          ctx.fill();
+        }
+        ctx.shadowBlur=0;
+      }
+      ctx.globalCompositeOperation='source-over';
+
+      /* snowy ridge silhouettes */
+      function ridge(height,amp,steps,color,alpha){
+        ctx.fillStyle=color;ctx.globalAlpha=alpha;
+        ctx.beginPath();ctx.moveTo(0,H);
+        for(var xx=0;xx<=W;xx+=Math.max(steps,W/40)){
+          var yy=ridgeY-height+ Math.sin(xx*0.009+2.2)*amp + Math.sin(xx*0.021+0.7)*amp*0.5;
+          ctx.lineTo(xx,yy);
+        }
+        ctx.lineTo(W,H);ctx.closePath();ctx.fill();ctx.globalAlpha=1;
+      }
+      ridge(H*0.055,18,14,'rgba(20,32,48,0.9)',1);      /* far peaks behind */
+      ridge(H*0.115,30,10,'rgba(238,246,244,0.16)',1);  /* mid haze band */
+      ridge(H*0.03,12,10,'#eef4f2',1);                  /* near snow ridge */
+
+      /* snow dust at the very bottom */
+      ctx.fillStyle='#f2f7f6';
+      ctx.fillRect(0,ridgeY+2,W,H-ridgeY);
+
+      /* flare: occasional strong burst */
+      if(Math.sin(time*0.07+2)<-0.985){
+        ctx.globalCompositeOperation='lighter';
+        var fx=mult(Math.floor(time*0.07))*W,fy=ridgeY*0.5;
+        var fg=ctx.createRadialGradient(fx,fy,0,fx,fy,150);
+        fg.addColorStop(0,'rgba(220,255,240,0.55)');fg.addColorStop(1,'rgba(70,240,160,0)');
+        ctx.fillStyle=fg;ctx.fillRect(fx-150,fy-150,300,300);
+        ctx.globalCompositeOperation='source-over';
+      }
+
+      /* decay ripples, label */
+      for(var rk=0;rk<ripples.length;rk++){ripples[rk].age+=1/60;}
+      ripples=ripples.filter(function(r){return r.age<r.life;});
+      windLabel+=(Math.abs(WIND)-windLabel)*0.03;
+      windEl.textContent= windLabel<0.05?'wind: still':(WIND<0?'blowing west':'blowing east');
+
+      requestAnimationFrame(frame);
+    }
+    fit();seedStars();requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>

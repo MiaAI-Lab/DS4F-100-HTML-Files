@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON://CITADEL — 002</title>
+<style>
+:root{
+  --bg:#05070c;
+  --cyan:#00e5ff;
+  --magenta:#ff2bd6;
+  --amber:#ffd60a;
+  --grid:rgba(0,229,255,.25);
+  --ink:#d8f6ff;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  overflow:hidden;
+  position:relative;
+}
+
+/* ============ perspective grid floor ============ */
+.floor{
+  position:absolute;
+  left:-25%; right:-25%; bottom:-6%;
+  height:60%;
+  transform:perspective(420px) rotateX(62deg);
+  transform-origin:50% 100%;
+  background-image:
+    repeating-linear-gradient(to bottom, var(--grid) 0 2px, transparent 2px 44px),
+    repeating-linear-gradient(to right, transparent 0 calc(50% - 1px), var(--grid) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px) 100%),
+    linear-gradient(to bottom, transparent 0%, rgba(0,229,255,.10) 100%);
+  animation:floorScroll 1.5s linear infinite;
+  z-index:1;
+}
+@keyframes floorScroll{
+  from{background-position:0 0;}
+  to{background-position:0 44px;}
+}
+
+/* floor fog */
+.fog{
+  position:absolute;left:0;right:0;bottom:0;height:38%;
+  background:linear-gradient(to top, rgba(5,7,12,.9), transparent);
+  z-index:2;
+}
+.fog::after{
+  content:"";position:absolute;inset:0;
+  background:
+    radial-gradient(60% 40% at 50% 100%, rgba(0,229,255,.10), transparent);
+}
+
+/* ============ HUD corner brackets ============ */
+.hud{position:fixed;z-index:6;width:30px;height:30px;opacity:.9;}
+.hud.tl{top:14px;left:14px;border-top:2px solid var(--cyan);border-left:2px solid var(--cyan);}
+.hud.tr{top:14px;right:14px;border-top:2px solid var(--cyan);border-right:2px solid var(--cyan);}
+.hud.bl{bottom:14px;left:14px;border-bottom:2px solid var(--cyan);border-left:2px solid var(--cyan);}
+.hud.br{bottom:14px;right:14px;border-bottom:2px solid var(--cyan);border-right:2px solid var(--cyan);}
+
+/* ============ stage ============ */
+.stage{
+  position:relative;z-index:3;
+  min-height:100dvh;
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  gap:clamp(18px,4vh,36px);
+  padding:56px 20px 40px;
+}
+
+/* glitch title */
+.glitch{
+  font-size:clamp(2.1rem,9vw,5.4rem);
+  font-weight:700;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  color:var(--cyan);
+  position:relative;
+  text-align:center;
+  text-shadow:0 0 10px rgba(0,229,255,.6), 3px 0 0 rgba(255,43,214,.55), -3px 0 0 rgba(0,229,255,.55);
+  animation:blinkTitle 2.4s steps(1,end) infinite;
+  user-select:none;
+}
+.glitch::before,.glitch::after{
+  content:attr(data-text);
+  position:absolute;inset:0;
+  background:var(--bg);
+  clip-path:inset(0 0 100% 0);
+  animation:sliceA 2.4s steps(1,end) infinite;
+}
+.glitch::before{color:var(--magenta);}
+.glitch::after{color:var(--cyan);}
+@keyframes sliceA{
+  0%,85%{clip-path:inset(0 0 100% 0);transform:none;opacity:0}
+  86%{clip-path:inset(8% 0 60% 0);transform:translate(3px,-2px);opacity:1}
+  88%{clip-path:inset(40% 0 30% 0);transform:translate(-4px,2px);opacity:1}
+  90%{clip-path:inset(60% 0 10% 0);transform:translate(2px,1px);opacity:1}
+  92%{clip-path:inset(20% 0 55% 0);transform:translate(-2px,-1px);opacity:1}
+  94%,100%{clip-path:inset(0 0 100% 0);transform:none;opacity:0}
+}
+@keyframes sliceB{
+  0%,85%{clip-path:inset(0 0 100% 0);transform:none;opacity:0}
+  87%{clip-path:inset(25% 0 45% 0);transform:translate(-3px,1px);opacity:1}
+  89%{clip-path:inset(70% 0 5% 0);transform:translate(3px,-1px);opacity:1}
+  91%{clip-path:inset(15% 0 70% 0);transform:translate(-2px,2px);opacity:1}
+  93%{clip-path:inset(50% 0 25% 0);transform:translate(2px,-2px);opacity:1}
+  95%,100%{clip-path:inset(0 0 100% 0);transform:none;opacity:0}
+}
+@keyframes blinkTitle{0%,85%{opacity:1}86%{opacity:.45}87%{opacity:1}90%{opacity:.7}91%{opacity:1}94%{opacity:.5}95%{opacity:1}}
+
+/* ============ terminal ============ */
+.terminal{
+  width:min(600px,94vw);
+  background:rgba(10,20,30,.72);
+  border:1px solid rgba(0,229,255,.35);
+  border-radius:10px;
+  overflow:hidden;
+  cursor:pointer;
+  box-shadow:0 0 24px rgba(0,229,255,.16), inset 0 0 26px rgba(0,229,255,.05);
+  transition:box-shadow .3s ease, transform .3s ease;
+}
+.terminal:hover{box-shadow:0 0 40px rgba(0,229,255,.35), inset 0 0 26px rgba(0,229,255,.08);}
+.term-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid rgba(0,229,255,.25);}
+.term-bar i{width:11px;height:11px;border-radius:50%;display:inline-block;}
+.term-bar .r{background:var(--magenta);}
+.term-bar .y{background:var(--amber);}
+.term-bar .g{background:var(--cyan);}
+.term-bar em{font-style:normal;margin-left:10px;font-size:.7rem;letter-spacing:.14em;color:rgba(200,240,255,.55);}
+.term-body{padding:16px 18px;min-height:150px;font-size:clamp(.78rem,2.4vw,1rem);line-height:1.6;}
+.term-body pre{margin:0;font:inherit;white-space:pre-wrap;word-break:break-word;}
+.term-body .cursor{display:inline-block;width:9px;height:1.1em;background:var(--cyan);vertical-align:text-bottom;animation:blink 1s steps(1) infinite;box-shadow:0 0 8px var(--cyan);}
+@keyframes blink{50%{opacity:0}}
+
+/* ============ stat chips ============ */
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(10px,2.5vw,18px);}
+.chip{
+  border:1px solid rgba(0,229,255,.3);
+  padding:10px 16px;
+  font-size:clamp(.62rem,1.6vw,.8rem);
+  letter-spacing:.08em;
+  color:rgba(216,246,255,.75);
+  background:rgba(0,229,255,.04);
+  text-align:left;
+  transition:all .25s ease;
+  min-width:120px;
+}
+.chip b{display:block;font-size:clamp(1rem,2.5vw,1.3rem);color:var(--cyan);font-weight:700;letter-spacing:.02em;margin-bottom:3px;}
+.chip:hover{
+  border-color:var(--cyan);
+  color:#fff;
+  transform:translateY(-3px);
+  box-shadow:0 0 20px rgba(0,229,255,.45), inset 0 0 14px rgba(0,229,255,.2);
+}
+
+/* ============ crosshair glow ============ */
+.crosshair{
+  position:fixed;left:0;top:0;width:260px;height:260px;
+  margin-left:-130px;margin-top:-130px;
+  border-radius:50%;
+  pointer-events:none;
+  mix-blend-mode:screen;
+  background:radial-gradient(circle, rgba(0,229,255,.18), transparent 65%);
+  will-change:transform;
+  z-index:7;
+}
+
+/* ============ scanline ============ */
+.scanline{
+  position:fixed;left:0;right:0;top:-12vh;height:9vh;
+  background:linear-gradient(to bottom, transparent, rgba(0,229,255,.12), transparent);
+  pointer-events:none;
+  z-index:5;
+  animation:scan 6.5s linear infinite;
+}
+@keyframes scan{from{transform:translateY(0)}to{transform:translateY(130vh)}}
+
+/* ============ footer ============ */
+.foot{position:absolute;bottom:12px;left:0;width:100%;text-align:center;font-size:.6rem;letter-spacing:.3em;color:rgba(180,235,255,.35);z-index:3;}
+
+@media (prefers-reduced-motion: reduce){
+  .floor,.scanline{animation:none;}
+  .glitch,.glitch::before,.glitch::after{animation:none;}
+  .terminal{cursor:default;}
+}
+</style>
+</head>
+<body>
+
+<div class="floor" aria-hidden="true"></div>
+<div class="fog" aria-hidden="true"></div>
+
+<div class="hud tl" aria-hidden="true"></div>
+<div class="hud tr" aria-hidden="true"></div>
+<div class="hud bl" aria-hidden="true"></div>
+<div class="hud br" aria-hidden="true"></div>
+
+<div class="scanline" aria-hidden="true"></div>
+<div class="crosshair" id="cross" aria-hidden="true"></div>
+
+<main class="stage">
+  <h1 class="glitch" id="glitch" data-text="NEON://CITADEL">NEON://CITADEL</h1>
+
+  <div class="terminal" id="term" role="button" tabindex="0" aria-label="terminal, click to replay">
+    <div class="term-bar">
+      <i class="r"></i><i class="y"></i><i class="g"></i>
+      <em>root@citadel:~</em>
+    </div>
+    <div class="term-body" id="termBody"><pre id="termPre"></pre><span class="cursor" id="cursor"></span></div>
+  </div>
+
+  <div class="chips">
+    <div class="chip"><b id="stat1">98.7%</b>UPTIME</div>
+    <div class="chip"><b id="stat2">12ms</b>LATENCY</div>
+    <div class="chip"><b id="stat3">42</b>ACTIVE NODES</div>
+  </div>
+</main>
+
+<p class="foot">[ SYS.LOCKED — DO NOT TOUCH ]</p>
+
+<script>
+(function(){
+  var body=document.body, cx=document.getElementById('cross');
+  document.addEventListener('pointermove', function(e){
+    cx.style.transform='translate3d('+e.clientX+'px,'+e.clientY+'px,0)';
+  }, {passive:true});
+
+  // live-tick the stat numbers so they feel alive
+  var s1=document.getElementById('stat1'), s2=document.getElementById('stat2'), s3=document.getElementById('stat3');
+  setInterval(function(){
+    s1.textContent=(96+Math.random()*3.4).toFixed(1)+'%';
+    s2.textContent=(9+Math.random()*7|0)+'ms';
+    s3.textContent=(38+Math.random()*9|0);
+  }, 1400);
+
+  // typewriter terminal
+  var LINES=[
+    '> ACCESS GRANTED',
+    '> user: root / node: local-vllm',
+    '> kernel modules loaded ................ [OK]',
+    '> firewall ............................. [OK]',
+    '> session token: 0x73A1F3 {encrypted}',
+    '> WELCOME BACK, OPERATOR.'
+  ];
+  var pre=document.getElementById('termPre'), play=false, li=0, ci=0;
+  function step(){
+    if(li>=LINES.length){ play=false; return; }
+    var line=LINES[li];
+    if(ci<line.length){ pre.textContent+=line.charAt(ci++); }
+    else{ pre.textContent+='\n'; li++; ci=0; }
+    setTimeout(step, 24+Math.random()*34);
+  }
+  function go(){ 
+    if(play) return;
+    play=true; pre.textContent=''; li=0; ci=0; step();
+  }
+  var term=document.getElementById('term');
+  term.addEventListener('click', go);
+  term.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){e.preventDefault();go();} });
+  go(); // play on load
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+TITLE: Tree Forest — a living forest that grows, sways, and changes season
+PROMPT: Create a full-screen procedural forest artwork where clicking plants a seed that grows into a recursively branching tree. Trees sway with a wind slider, [space] triggers gusts, and a season strip on top morphs every tree's foliage live between spring mint, summer green, autumn ember and bare winter. The interaction should feel like tending a tiny biome: click to plant, drag to shape, keys 1-4 for seasons.
+DESCRIPTION: A hand-tended procedural woodland on a dusk-blue sky with a warm horizon. Each tree is grown from a seed by recursive branching with hierarchical sway; canopies shift color in real time as seasons slide, leaves drift loose and fall silent in winter. Made for people who want a quiet, growing thing to tend.
+TECHNIQUES: iterative recursive branching tree model, hierarchical per-segment wind sway with phase accumulation, live leaf recoloring, leaf particle drift, canvas grass spikes, linear-gradient sky with haze band
+INTERACTION: any-point click plants a tree, drag intends shaping, season buttons top, wind slider bottom, [space] windy gust, keys 1-4 jump seasons

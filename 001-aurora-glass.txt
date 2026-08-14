@@ -1,0 +1,19 @@
+TITLE: Lumière — Aurora Glass Landing
+PROMPT: Design a full-viewport glassmorphism hero landing for a fictional studio named
+"Lumière" that crafts light in glass. Deep indigo stage (#0b0f2e) with three large
+aurora gradient blobs — teal #2dd4bf, violet #7c3aed, magenta-pink #ec4899 — drifting
+slowly in the deep field behind frosted glass panels. Translucent blur-saturated nav,
+huge fluid display headline with a gradient-text word, two-line sub, dual CTAs, three
+floating glass feature cards in a row that bob, and a minimal footer. Glass panels use
+12% white with backdrop blur, a 1px sheen sweeping across every 6s, and a faint 7%
+grid overlay. Blobs parallax ~20px against the mouse with eased follow.
+DESCRIPTION: A premium, calm, luminous landing page for an imaginary design atelier.
+The aurora field gives the page a living, atmospheric depth while frosted glass keeps
+the UI quiet and legible; it is aimed at studios and creative teams who want to signal
+refined, high-end digital craft.
+TECHNIQUES: backdrop-filter blur + saturate, layered animated radial-gradients,
+keyframed blob drift, gradient text with background-clip, sheen sweep, per-card bob
+keyframes, pointer parallax with eased lerp, responsive fluid type via clamp, focus-
+visible rings, reduced-motion fallback
+INTERACTION: Hover lifts cards and reveals a ghost "Learn more" link; blobs translate
+up to ~20px against the mouse via eased parallax; CTAs lift with a soft glow.

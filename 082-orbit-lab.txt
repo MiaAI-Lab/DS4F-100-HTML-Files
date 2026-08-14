@@ -1,0 +1,25 @@
+TITLE: Orbit-Lab — a blueprint two-body orbital mechanics sandbox
+PROMPT: A full-screen orbital mechanics lab on a deep blueprint navy (#06121f)
+with a faint slate grid, frame numbers along the bottom edge and corner ticks.
+A warm planet (#fb923c) sits in the field; cyan satellites (#22d3ee) are
+launched by dragging a velocity vector from any point on the empty grid (a
+dashed arrow previews the shot, with a live speed readout). Real gravity uses
+semi-implicit Euler integration, trajectories render as long fading white
+lines, and ship-planet collisions burst into white debris. Mass and time-warp
+sliders, pause/step/clear controls on a frosted side panel, monospace technical
+type throughout: an engineer's toy, not a toy engineer.
+DESCRIPTION: A precision instrument for playing with orbital mechanics. The
+whole page reads like a fragment of mission control: blueprint grid, frame
+counters, drifting trails. Drop a satellite along a tangent and it settles into
+a stable ellipse that you can speed up, slow down, or re-draw with the next
+launch. Mass changes reshape the field in real time. Designed for the curious
+engineer and the science-curious browser who finds Kepler quiet beauty — cold,
+exact, and satisfying rather than decorative.
+TECHNIQUES: N-body gravity integration (semi-implicit Euler with substeps),
+trajectory history with alpha decay, dashed velocity-vector preview arrow,
+blueprint grid with frame numbers and corner ticks, radial-gradient planet
+with falloff, debris-burst particle system, time-warp slider, pause/step
+INTERACTION: Drag on empty grid to set launch velocity (dashed arrow preview,
+live speed value) and release to launch; drag the planet to move it (while
+paused); sliders for planet mass and time warp; buttons for pause, single-step,
+and clear; spacebar toggles pause, S steps the sim once while paused.

@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>063 · Smoke Study</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden}
+  body{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    background:
+      radial-gradient(120% 100% at 50% 110%, #1c181f 0%, #131216 55%, #0d0c0f 100%);
+    color:#9c948a;
+  }
+  #c{position:fixed;inset:0;display:block;cursor:crosshair}
+  .vignette{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(85% 70% at 50% 78%, transparent 30%, rgba(6,5,8,.92) 100%);}
+
+  /* --- still life: holder, stick, ember tip --- */
+  .holder{
+    position:fixed;left:50%;bottom:17%;transform:translateX(-50%);
+    width:clamp(90px,14vw,150px);height:18px;border-radius:0 0 22px 22px;
+    background:linear-gradient(180deg,#3a3631,#241f1b);
+    box-shadow:0 10px 26px rgba(0,0,0,.6);
+  }
+  .holder::before{content:'';position:absolute;inset:0;border-radius:0 0 22px 22px;
+    background:radial-gradient(60% 160% at 50% -30%, rgba(217,82,40,.35), transparent 70%);}
+  .stick{
+    position:fixed;left:50%;bottom:calc(17% + 12px);
+    width:6px;height:clamp(90px,15vh,150px);transform:translateX(-50%) rotate(-6deg);
+    transform-origin:50% 100%;
+    background:linear-gradient(180deg,#6b4a2a 0%,#4a3a28 60%,#3d322a 100%);
+    border-radius:3px;
+    box-shadow:2px 2px 6px rgba(0,0,0,.55);
+  }
+  .stick::before{content:'';position:absolute;top:0;left:-1px;right:-1px;
+    height:clamp(22px,4vh,34px);border-radius:2px 2px 0 0;
+    background:linear-gradient(180deg,#d9d2c8,#8f867a);  /* ash */
+  }
+  .ember{
+    position:fixed;left:50%;top:calc(100% - clamp(90px,15vh,150px) - clamp(22px,4vh,34px) - 17% - 12px);
+    width:9px;height:9px;margin-left:-4.5px;border-radius:50%;
+    background:radial-gradient(circle at 40% 35%, #ffd27a, #ff6a2b 60%, transparent 75%);
+    box-shadow:0 0 16px 4px rgba(255,110,40,.55), 0 0 40px 12px rgba(255,90,30,.22);
+    animation:emberpulse 1.3s ease-in-out infinite;
+    pointer-events:none;
+  }
+  @keyframes emberpulse{
+    0%,100%{transform:scale(1);opacity:.9}
+    30%{transform:scale(1.22);opacity:1}
+    62%{transform:scale(.88);opacity:.85}
+  }
+  .stick-poke{transition:transform .12s}
+  .surge .flamewrap{transform:scale(1.06)}
+
+  .floor-glow{position:fixed;left:50%;bottom:6%;transform:translateX(-50%);
+    width:60vw;max-width:560px;height:90px;border-radius:50%;
+    background:radial-gradient(50% 50% at 50% 50%, rgba(255,140,60,.10), transparent 70%);
+    filter:blur(2px);pointer-events:none;}
+
+  .caption{position:fixed;left:50%;bottom:clamp(10px,2.4vh,20px);transform:translateX(-50%);
+    font-size:clamp(9px,1.2vw,12px);letter-spacing:.34em;text-transform:uppercase;
+    color:#8a8178;text-shadow:0 1px 6px rgba(0,0,0,.8);white-space:nowrap;pointer-events:none;}
+  .hud{position:fixed;top:clamp(14px,3vh,30px);left:clamp(14px,3vw,36px);
+    font-size:clamp(10px,1.2vw,12px);letter-spacing:.2em;color:#8a8178;
+    display:flex;gap:16px;align-items:center;}
+  .hud .tl{color:#e8e2d8;border:1px solid rgba(232,226,216,.25);padding:3px 8px;border-radius:10px;
+    cursor:pointer;transition:background .2s;}
+  .hud .tl:hover{background:rgba(232,226,216,.12)}
+  .hud .tl.on{color:#131216;background:#d9d5cf}
+  .hint{position:fixed;right:clamp(14px,3vw,36px);top:clamp(14px,3vh,30px);
+    font-size:10px;letter-spacing:.16em;color:#6f675f;text-align:right;line-height:1.9;
+    pointer-events:none;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="vignette"></div>
+<div class="floor-glow"></div>
+<div class="holder"></div>
+<div class="stick" id="stick"></div>
+<div class="ember" id="ember"></div>
+<div class="caption">SMOKE STUDY&nbsp;·&nbsp;one thread of incense</div>
+<div class="hud"><span>click = fan gust</span><span class="tl" id="timelapse" role="button" tabindex="0">1×</span></div>
+<div class="hint">hold mouse = faint breath<br>space = time-lapse 4×</div>
+<script>
+(function(){
+  'use strict';
+  var canvas=document.getElementById('c');
+  var ctx=canvas.getContext('2d');
+  var W=0,H=0,DPR=1;
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth;H=window.innerHeight;
+    canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
+    canvas.style.width=W+'px';canvas.style.height=H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    locate();
+  }
+  var TIP={x:0,y:0};
+  function locate(){
+    var r=document.getElementById('ember').getBoundingClientRect();
+    TIP.x=r.left+r.width/2; TIP.y=r.top-2;
+  }
+  window.addEventListener('resize',resize);resize();
+
+  /* ---------- noise ---------- */
+  function hash(ix,iy){var h=Math.sin(ix*127.1+iy*311.7)*43758.5453;return h-Math.floor(h);}
+  function smooth(t){return t*t*(3-2*t);}
+  function valueNoise(x,y){
+    var x0=Math.floor(x),y0=Math.floor(y);
+    var sx=smooth(x-x0),sy=smooth(y-y0);
+    var n00=hash(x0,y0),n10=hash(x0+1,y0),n01=hash(x0,y0+1),n11=hash(x0+1,y0+1);
+    var a=n00+(n10-n00)*sx,b=n01+(n11-n01)*sx;
+    return a+(b-a)*sy;
+  }
+  var NSCALE=0.0028;
+  function curl(x,y){
+    var e=16;
+    var dx=(valueNoise((x+e)*NSCALE,y*NSCALE)-valueNoise((x-e)*NSCALE,y*NSCALE))/(2*e);
+    var dy=(valueNoise(x*NSCALE,(y+e)*NSCALE)-valueNoise(x*NSCALE,(y-e)*NSCALE))/(2*e);
+    return {fx:dy* (26+H*0.012), fy:-dx* (26+H*0.012)};
+  }
+
+  /* ---------- smoke particles ---------- */
+  var parts=[];
+  var MAX=720;
+  var spawnTimer=0;
+
+  // pre-rendered soft sprites at several sizes
+  var sprites=[];
+  function makeSprite(size,alpha){
+    var off=document.createElement('canvas');
+    off.width=off.height=size*2+4;
+    var s=off.getContext('2d');
+    var g=s.createRadialGradient(size,size,0,size,size,size);
+    g.addColorStop(0,'rgba(217,213,207,'+(alpha*0.9)+')');
+    g.addColorStop(0.55,'rgba(217,213,207,'+(alpha*0.32)+')');
+    g.addColorStop(1,'rgba(217,213,207,0)');
+    s.fillStyle=g;
+    s.fillRect(0,0,off.width,off.height);
+    return off;
+  }
+  for(var si=4;si<=72;si+=4) sprites.push({s:si,img:makeSprite(si,1)});
+  function spriteFor(px){
+    var idx=Math.round((px-4)/4);
+    idx=Math.max(0,Math.min(sprites.length-1,idx));
+    return sprites[idx];
+  }
+
+  var fan={x:0,y:0,t:0};
+  var breathing=false;
+  var tl=1;                 // time-lapse multiplier
+
+  function spawn(n,dt){
+    for(var i=0;i<n;i++){
+      if(parts.length>=MAX) break;
+      var ang=(Math.random()-0.5)*0.9;
+      var sp=Math.random()*10+4;
+      parts.push({
+        x:TIP.x+ (Math.random()-0.5)*5, y:TIP.y+(Math.random()-0.5)*2,
+        vx:Math.sin(ang)*sp, vy:-Math.cos(ang)*sp - Math.random()*8 - (tl>1?3:0),
+        age:0, life:5+Math.random()*6, size:3+Math.random()*4,
+        grow:0.7+Math.random()*1.2, seed:Math.random()*100
+      });
+    }
+  }
+
+  function step(dt){
+    // letterbox: keep particles only where visible
+    for(var i=parts.length-1;i>=0;i--){
+      var p=parts[i];
+      p.age+=dt;
+      if(p.age>p.life||p.y>H+20||p.y<-40) {parts.splice(i,1);continue;}
+      var nf=curl(p.x,p.y);
+      // turbulence grows with altitude so the plume breaks into tendrils
+      var alt=Math.max(0,(TIP.y-p.y));
+      var turb=Math.min(1.5,alt/320);
+      p.vx+=nf.fx*(0.5+turb*0.9)*dt* (tl>1?1.4:1);
+      p.vy+=nf.fy*(0.5+turb*0.9)*dt* (tl>1?1.4:1);
+      p.vy+=( -26 - turb*14 )*dt;         // buoyancy
+      // fan gust impulse (decaying)
+      if(fan.t>0){
+        var dx=p.x-fan.x,dy=p.y-fan.y;
+        var d=Math.sqrt(dx*dx+dy*dy);
+        if(d<fan.r){var f=(1-d/fan.r)*fan.t*3000;
+          p.vx+= (dx/ (d+1))*f*dt; p.vy+= (dy/(d+1))*f*dt*0.4;}
+      }
+      // breath: gentle lateral oscillation while held
+      if(breathing){
+        var bx=p.x-mouse.x, by=p.y-mouse.y;
+        var bd=Math.sqrt(bx*bx+by*by);
+        if(bd<260){
+          var wave=Math.sin((time*1.6+bd*0.03))*0.35;
+          p.vx+=wave*46*dt; p.vy-=6*dt;
+        }
+      }
+      p.x+=p.vx*dt; p.y+=p.vy*dt;
+      p.vx*=Math.exp(-dt*0.4); p.vy*=Math.exp(-dt*0.4);
+    }
+    if(fan.t>0) fan.t=Math.max(0,fan.t-dt*0.5);
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    // soft accumulation of smoke
+    ctx.globalCompositeOperation='source-over';
+    for(var i=0;i<parts.length;i++){
+      var p=parts[i];
+      var t=p.age/p.life;
+      var px=p.size+p.grow*t*22;
+      var alpha=(1-t)*(1-t)*0.16;
+      var spr=spriteFor(px);
+      if(!spr) continue;
+      ctx.globalAlpha=alpha;
+      ctx.drawImage(spr.img,p.x-px,p.y-px,px*2,px*2);
+    }
+    ctx.globalAlpha=1;
+    // faint bright core near the ember (additive whisper)
+    ctx.globalCompositeOperation='lighter';
+    for(i=0;i<parts.length;i++){
+      var q=parts[i];
+      if(q.age<0.35){
+        var a=(1-q.age/0.35)*0.05;
+        ctx.globalAlpha=a;
+        var s2=q.size*1.6;
+        ctx.drawImage(spriteFor(s2).img,q.x-s2,q.y-s2,s2*2,s2*2);
+      }
+    }
+    ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+  }
+
+  var time=0,last=0,acc=0;
+  function frame(ts){
+    var dt=Math.min(1/30,(ts-last)/1000||0.016);
+    last=ts;
+    var simDt=dt*tl;
+    time+=simDt;
+    // spawn
+    acc+=simDt;
+    var rate=tl>1?30:11;
+    while(acc>1/rate){spawn(1,simDt);acc-= 1/rate;}
+    var sub=2;
+    for(var i=0;i<sub;i++) step(simDt/sub);
+    draw();
+    // ember flashes brighter when gusting
+    document.getElementById('ember').style.filter='brightness('+(1+fan.t*2.2)+')';
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* ---------- interaction ---------- */
+  var mouse={x:-9999,y:-9999};
+  canvas.addEventListener('pointerdown',function(e){
+    mouse.x=e.clientX;mouse.y=e.clientY;
+    fan={x:e.clientX,y:e.clientY,r:Math.min(W,H)*0.5,t:1};
+    breathing=true;
+  });
+  canvas.addEventListener('pointermove',function(e){mouse.x=e.clientX;mouse.y=e.clientY;});
+  canvas.addEventListener('pointerup',function(){breathing=false;});
+  canvas.addEventListener('pointerleave',function(){breathing=false;});
+  window.addEventListener('keydown',function(e){
+    if(e.code==='Space'){e.preventDefault();toggleTL();}
+  });
+  function toggleTL(){
+    tl=tl>1?1:4;
+    document.getElementById('timelapse').textContent=tl+'×';
+    document.getElementById('timelapse').classList.toggle('on',tl>1);
+  }
+  document.getElementById('timelapse').addEventListener('click',toggleTL);
+})();
+</script>
+</body>
+</html>
